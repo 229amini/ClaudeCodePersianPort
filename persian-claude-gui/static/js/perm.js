@@ -376,7 +376,9 @@ export function makePerm(root, cell) {
 
       /* The tool always offers a free-text answer, so the dialog must too —
          otherwise a question whose real answer is none of the options can only be
-         skipped. Typing here does not clear the boxes: the CLI accepts both. */
+         skipped. Under multiSelect typing keeps the boxes: the CLI accepts both.
+         A single choice is ONE answer, so typing clears its pick and a pick
+         clears what was typed (askPicked, the `input` listener). */
       const other = document.createElement("label");
       other.className = "ask-other";
       other.append(label(FA.askOther, "ask-label"));
@@ -445,6 +447,10 @@ export function makePerm(root, cell) {
     const at = sets.indexOf(box.closest(".ask-q"));
     const tab = perm.ask?.querySelectorAll(".ask-tab")[at];
     if (tab) tab.dataset.answered = "true";
+    if (box.type === "radio" && box.checked) {
+      const free = box.closest(".ask-q")?.querySelector(".ask-free");
+      if (free) free.value = "";
+    }
     paintAskButton();
     if (box.type !== "radio") return;
     const next = askNextOpen(at);
@@ -476,7 +482,9 @@ export function makePerm(root, cell) {
       if (free) picked.push(free);
       if (!picked.length) continue;
       const multi = set.querySelector('input[type="checkbox"]');
-      answers[key] = multi ? picked : picked[0];
+      // A typed answer was the last word on a single choice: it sent the
+      // option it had replaced (reported 2026-11-03).
+      answers[key] = multi ? picked : (free || picked[0]);
     }
     return answers;
   }
@@ -609,7 +617,14 @@ export function makePerm(root, cell) {
     });
     // A typed answer answers its question too.
     perm.ask?.addEventListener("input", (e) => {
-      if (e.target?.classList?.contains("ask-free")) paintAskButton();
+      if (!e.target?.classList?.contains("ask-free")) return;
+      const set = e.target.closest(".ask-q");
+      if (e.target.value.trim()) {
+        set?.querySelectorAll('input[type="radio"]').forEach((one) => { one.checked = false; });
+      }
+      const tab = perm.ask.querySelectorAll(".ask-tab")[askSets().indexOf(set)];
+      if (tab && set) tab.dataset.answered = String(askAnswered(set));
+      paintAskButton();
     });
   }
 

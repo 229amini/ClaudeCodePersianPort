@@ -390,6 +390,26 @@ const hits = () => [...nav.querySelectorAll(".search-hits li[data-session]")]
   out.btnLast = allowBtn()?.textContent;
   key("Enter"); await sleep(60);
   out.answers = responds().length === before + 1 ? responds().at(-1).body.answers : null;
+  // A typed «پاسخ دیگر» replaces a single choice's pick, and a pick replaces
+  // what was typed (reported 2026-11-03: the pick was sent, the text dropped).
+  routeEvent({ tab: "t1", type: "wrapper", subtype: "permission_request", request_id: "q2",
+    tool_name: "AskUserQuestion", tool_use_id: "uq2", tool_input: { questions: [
+      { question: "کدام شهر؟", header: "شهر", multiSelect: false,
+        options: [{ label: "تهران" }, { label: "شیراز" }] }] } });
+  await sleep(40);
+  const typeFree = (text) => { const f = dlg().querySelector(".ask-free");
+    f.value = text; f.dispatchEvent(new Event("input", { bubbles: true })); };
+  const radios = () => [...dlg().querySelectorAll('.ask-opt input')];
+  radios()[1].click(); await sleep(20);
+  typeFree("اصفهان"); await sleep(20);
+  out.typedClearsPick = !radios().some((r) => r.checked);
+  radios()[0].click(); await sleep(20);
+  out.pickClearsTyped = dlg().querySelector(".ask-free").value === "";
+  typeFree("اصفهان"); await sleep(20);
+  const before2 = responds().length;
+  dlg().querySelector(".ask-free").focus();
+  key("Enter"); await sleep(60);
+  out.typedAnswer = responds().length === before2 + 1 ? responds().at(-1).body.answers : null;
   document.getElementById("probe-out").textContent = "PROBE" + JSON.stringify(out) + "ENDPROBE";
  } catch (err) {
   document.getElementById("probe-out").textContent =
@@ -545,6 +565,11 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
           f"{m.get('btn0')!r} {m.get('btnBack')!r} {m.get('btnOnOpen')!r} {m.get('btnLast')!r}")
     check("clicking «بعدی» goes to the open question instead of sending",
           m.get("clickMovedOn") is True)
+    check("a single choice: typing clears the pick, a pick clears what was typed",
+          m.get("typedClearsPick") is True and m.get("pickClearsTyped") is True,
+          f"{m.get('typedClearsPick')} {m.get('pickClearsTyped')}")
+    check("...and the typed answer is the one sent",
+          m.get("typedAnswer") == {"کدام شهر؟": "اصفهان"}, str(m.get("typedAnswer")))
     check("...and sends both answers once both are given",
           m.get("answers") == {"کدام رنگ؟": "سرخ", "کدام اندازه؟": "بزرگ"}, str(m.get("answers")))
     return out
