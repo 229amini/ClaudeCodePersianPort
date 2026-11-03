@@ -491,6 +491,8 @@ window.FA = {
   askOther: "پاسخ دیگر",
   askOtherPlaceholder: "پاسخ خودتان را بنویسید…",
   askSubmit: "ارسال پاسخ",
+  // The same button while another question is still unanswered (perm.js askPending).
+  askNext: "بعدی",
   askSkip: "رد کردن",
   askMulti: "می‌توانید چند مورد را انتخاب کنید",
   askAnswered: "پاسخ داده شد",

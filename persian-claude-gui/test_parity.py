@@ -371,14 +371,23 @@ const hits = () => [...nav.querySelectorAll(".search-hits li[data-session]")]
   await sleep(40);
   out.tabs = [...dlg().querySelectorAll(".ask-tab")].map((t) => t.textContent);
   out.shown0 = shownAt();
+  const allowBtn = () => dlg().querySelector(".perm-allow");
+  out.btn0 = allowBtn()?.textContent;
   key("1"); await sleep(200);
   out.shownAfterPick = shownAt();
   out.tab0Answered = dlg().querySelectorAll(".ask-tab")[0]?.dataset.answered;
+  // On the last open question the button sends: leaving it blank is a choice.
+  out.btnOnOpen = allowBtn()?.textContent;
   dlg().querySelectorAll(".ask-tab")[0].click(); await sleep(30);
+  out.btnBack = allowBtn()?.textContent;
   const before = responds().length;
   key("Enter"); await sleep(40);
   out.enterMovedOn = shownAt() === 1 && responds().length === before;
+  dlg().querySelectorAll(".ask-tab")[0].click(); await sleep(30);
+  allowBtn().click(); await sleep(40);
+  out.clickMovedOn = shownAt() === 1 && responds().length === before && !!dlg().open;
   key("2"); await sleep(200);
+  out.btnLast = allowBtn()?.textContent;
   key("Enter"); await sleep(60);
   out.answers = responds().length === before + 1 ? responds().at(-1).body.answers : null;
   document.getElementById("probe-out").textContent = "PROBE" + JSON.stringify(out) + "ENDPROBE";
@@ -530,6 +539,12 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
           f"shown {m.get('shownAfterPick')}, answered {m.get('tab0Answered')!r}")
     check("Enter with a question still open goes to it instead of sending",
           m.get("enterMovedOn") is True)
+    check("the answer button says «بعدی» while another question is open, «ارسال پاسخ» once none is",
+          m.get("btn0") == "بعدی" and m.get("btnBack") == "بعدی"
+          and m.get("btnOnOpen") == "ارسال پاسخ" and m.get("btnLast") == "ارسال پاسخ",
+          f"{m.get('btn0')!r} {m.get('btnBack')!r} {m.get('btnOnOpen')!r} {m.get('btnLast')!r}")
+    check("clicking «بعدی» goes to the open question instead of sending",
+          m.get("clickMovedOn") is True)
     check("...and sends both answers once both are given",
           m.get("answers") == {"کدام رنگ؟": "سرخ", "کدام اندازه؟": "بزرگ"}, str(m.get("answers")))
     return out

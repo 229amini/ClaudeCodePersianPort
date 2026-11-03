@@ -268,6 +268,7 @@ export function makePerm(root, cell) {
       perm.tool?.replaceChildren();
       perm.params?.replaceChildren();
       perm.ask?.replaceChildren(renderQuestions(questions));
+      paintAskButton();
     } else {
       perm.ask?.replaceChildren();
       perm.tool?.replaceChildren(label(perm.current.tool_name ?? "?", "mono"));
@@ -618,6 +619,31 @@ export function makePerm(root, cell) {
       tab.dataset.answered = String(askAnswered(sets[at]));
     });
     sets[index].querySelector("input")?.focus();
+    paintAskButton();
+  }
+
+  /* A question other than the one on screen still unanswered: «ارسال پاسخ»
+     would send it away blank, so the button is «بعدی» and goes there instead.
+     The one on screen never holds it back - leaving it blank is a choice made
+     looking at it. -1 when the answers are ready to send. */
+  function askPending() {
+    const sets = askSets();
+    if (sets.length < 2) return -1;
+    const at = sets.findIndex((set) => !set.hidden);
+    const next = askNextOpen(at);
+    return next === at ? -1 : next;
+  }
+
+  function paintAskButton() {
+    if (!perm.allow || !askSets().length) return;
+    perm.allow.textContent = askPending() >= 0 ? FA.askNext : FA.askSubmit;
+  }
+
+  // The button and Enter both: the next open question, or send.
+  function askAdvance() {
+    const next = askPending();
+    if (next >= 0) askGo(next);
+    else resolvePermission("allow");
   }
 
   /* A single choice answers its question: move to the next unanswered one,
@@ -627,6 +653,7 @@ export function makePerm(root, cell) {
     const at = sets.indexOf(box.closest(".ask-q"));
     const tab = perm.ask?.querySelectorAll(".ask-tab")[at];
     if (tab) tab.dataset.answered = "true";
+    paintAskButton();
     if (box.type !== "radio") return;
     const next = askNextOpen(at);
     const req = perm.current;
@@ -740,7 +767,11 @@ export function makePerm(root, cell) {
        implicit submission clicked the tree-first one (.perm-deny) and turned a
        typed answer into a skip. The keydown handler below still claims Enter
        inside the question area for the same reason it always did. */
-    perm.allow?.addEventListener("click", () => resolvePermission("allow"));
+    // In ask mode it is «بعدی» while another question is open (askAdvance).
+    perm.allow?.addEventListener("click", () => {
+      if (askQuestions(perm.current)) askAdvance();
+      else resolvePermission("allow");
+    });
     perm.deny?.addEventListener("click", () => resolvePermission("deny"));
 
     /* The feedback box is the second of the confirmation's two fields
@@ -766,10 +797,7 @@ export function makePerm(root, cell) {
         e.preventDefault();
         // A question still unanswered behind another tab comes first: Enter
         // on the first of two must not send the second away blank.
-        const at = askSets().findIndex((set) => !set.hidden);
-        const next = askSets().length > 1 ? askNextOpen(at) : -1;
-        if (next >= 0) askGo(next);
-        else resolvePermission("allow");
+        askAdvance();
         return;
       }
       // Inside the free-text box every other key is a character the person is
@@ -781,6 +809,10 @@ export function makePerm(root, cell) {
     // A pointer pick advances the tabs exactly as a key pick does.
     perm.ask?.addEventListener("change", (e) => {
       if (e.target?.matches?.(".ask-opt input")) askPicked(e.target);
+    });
+    // A typed answer answers its question too.
+    perm.ask?.addEventListener("input", (e) => {
+      if (e.target?.classList?.contains("ask-free")) paintAskButton();
     });
   }
 
