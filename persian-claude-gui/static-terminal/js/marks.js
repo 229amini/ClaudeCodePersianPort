@@ -97,11 +97,25 @@ export function decorate(msg, { uuid, ts, text, pinned = false, onPin, onFork, f
   copy.type = "button";
   copy.title = FA.markCopy;
   copy.setAttribute("aria-label", FA.markCopy);
+  let copiedTimer = 0;
   copy.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(text ?? "");
-      copy.title = FA.markCopied;
-      setTimeout(() => { copy.title = FA.markCopy; }, 1500);
+      // Seen, not just a tooltip: ⧉ becomes ✓ «رونوشت شد», and the strip
+      // stays up for that moment even if the pointer has already left.
+      const label = (s) => { copy.title = s; copy.setAttribute("aria-label", s); };
+      copy.dataset.glyph = "✓";
+      copy.dataset.done = FA.markCopied;
+      copy.classList.add("is-copied");
+      acts.classList.add("is-held");
+      label(FA.markCopied);
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => {
+        copy.dataset.glyph = "⧉";
+        copy.classList.remove("is-copied");
+        acts.classList.remove("is-held");
+        label(FA.markCopy);
+      }, 1500);
     } catch (err) {
       // No clipboard (blocked, or no focus): the text is still on screen.
     }

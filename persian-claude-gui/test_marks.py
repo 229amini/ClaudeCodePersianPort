@@ -136,6 +136,15 @@ const iso = (ms) => new Date(ms).toISOString();
   // Copy writes the SOURCE text.
   byUuid("u-a1")?.querySelector(".msg-copy")?.click(); await sleep(30);
   out.copied = copied;
+  // ...and SAYS so where it is seen: ✓ «رونوشت شد», drawn, with the strip held
+  // up. The fade is switched off first: headless time does not run transitions.
+  { const b = byUuid("u-a1")?.querySelector(".msg-copy");
+    if (b) b.parentElement.style.transition = "none";
+    const cs = b && getComputedStyle(b, "::after");
+    const op = b && getComputedStyle(b.parentElement).opacity;
+    out.copiedShown = !!b && b.classList.contains("is-copied") && b.dataset.glyph === "✓"
+      && cs?.content === `"${FA.markCopied}"` && op === "1" && !b.textContent;
+    out.copiedWhy = b ? [b.className, b.dataset.glyph, cs?.content, op, b.textContent].join(" | ") : "no button"; }
 
   // The turn settles: one change card, summed per file.
   ev({ type: "result", subtype: "success", is_error: false, duration_ms: 1000 });
@@ -276,6 +285,8 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
     check("a rail click jumps to the message and flashes it", m.get("flashed"))
     check("copy writes the message's source text",
           m.get("copied") == "باشه، **درست** می‌کنم.", repr(m.get("copied")))
+    check("...and shows it: ✓ «رونوشت شد» on a held strip, none of it in textContent",
+          m.get("copiedShown"), str(m.get("copiedWhy")))
     check("a settled turn ends in ONE change card",
           m.get("cards") == 1 and m.get("cardTitle") == m.get("wantTitle"),
           f"{m.get('cards')} / «{m.get('cardTitle')}»")

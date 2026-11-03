@@ -269,11 +269,17 @@ function codeCopyButton(pre) {
     btn.setAttribute("aria-label", label);
   };
   setState(COPY_ICON, window.STRINGS?.copyCode);
+  let timer = 0;
   btn.addEventListener("click", () => {
     try {
       navigator.clipboard.writeText(pre.textContent).then(() => {
         setState(CHECK_ICON, window.STRINGS?.copied);
-        setTimeout(() => setState(COPY_ICON, window.STRINGS?.copyCode), 1500);
+        btn.classList.add("is-copied");
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          setState(COPY_ICON, window.STRINGS?.copyCode);
+          btn.classList.remove("is-copied");
+        }, 1500);
       });
     } catch { /* no Clipboard API (e.g. insecure context) — button stays idle */ }
   });

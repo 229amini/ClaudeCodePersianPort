@@ -2392,6 +2392,8 @@ details.card.run > .card-body > .msg.agent-note { padding: 8px 12px; }
 /* The generic `button:hover` (~line 1016) fills coral and would otherwise
    repaint this on hover — same trap as .kebab-item and .ag-row. */
 .code-copy:hover { background: var(--app-ghost-button-hover-background); color: var(--fg); }
+/* Copied: the check stays in view for its 1.5 s and reads as done, not hover. */
+.code-copy.is-copied, .code-copy.is-copied:hover { opacity: 1; color: var(--ok); }
 
 /* GFM tables. marked emits them and always has; with no rules at all the
    browser's default <table> is borderless and gap-less, so a comparison grid
@@ -4968,6 +4970,11 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
 .msg-when { color: var(--fg-faint, var(--fg-muted)); font-size: 12px; padding-inline: 4px; white-space: nowrap; }
 /* Drawn, never text: see marks.js on textContent. */
 .msg-copy::before { content: attr(data-glyph); }
+.msg-copy.is-copied::after { content: attr(data-done); }
+/* Copied (marks.js): ✓ «رونوشت شد» in the success colour, the button widened
+   to hold it, and the strip held up for the moment the label is shown. */
+.msg-acts.is-held { opacity: 1; pointer-events: auto; }
+.msg-copy.is-copied { inline-size: auto; gap: 4px; grid-auto-flow: column; padding-inline: 4px; color: var(--ok); }
 .msg-when::before { content: attr(data-text); }
 .pin-item::before { content: attr(data-label); }
 /* An answer on the timeline shows its pin on its dot instead (style.css R3). */
