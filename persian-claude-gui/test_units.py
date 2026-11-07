@@ -64,6 +64,13 @@ check("cursor moves are dropped", server.ansi_segments("a\x1b[2Kb") == [{"text":
 check("greyscale ramp end", server.xterm_color(255) == "#eeeeee")
 check("cube corner", server.xterm_color(231) == "#ffffff")
 
+print("is_stderr_notice: CLI advice is not drawn as an error")
+check("the SEP-2352 issuer notice is a notice",
+      server.is_stderr_notice("[mcp-sdk] SEP-2352: stored OAuth credential has no 'issuer' stamp "
+                              "(pre-upgrade storage or provider not round-tripping the value)."))
+check("a real CLI error is not", not server.is_stderr_notice("Error: Invalid API key"))
+check("nor another mcp-sdk line", not server.is_stderr_notice("[mcp-sdk] connection refused"))
+
 print("run_statusline: cmd.exe quote stripping")
 # The regression this was written for: a command whose exe path is quoted,
 # which is every statusLine running node/python out of "C:\Program Files\...".

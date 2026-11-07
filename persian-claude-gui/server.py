@@ -1512,6 +1512,19 @@ CLI_ENVELOPE_RE = re.compile(r"^\s*<[a-z][a-z-]+>")
 BASH_INPUT_PREFIX = "<bash-input>"
 BASH_OUTPUT_PREFIXES = ("<bash-stdout>", "<bash-stderr>")
 
+# CLI stderr lines that are advice to a developer, not a failure, and that the
+# person can do nothing about. Measured 2026-11-08 on CLI 2.1.301: every spawn
+# that reads an MCP OAuth token stored before the upgrade (no `issuer` field --
+# 40 of 41 on the author PC) prints
+#     [mcp-sdk] SEP-2352: stored OAuth credential has no 'issuer' stamp ...
+# The MCP server still connects. An account switch respawns the CLI, so it
+# showed up as a red error card right after every switch.
+STDERR_NOTICE_PREFIXES = ("[mcp-sdk] SEP-2352:",)
+
+
+def is_stderr_notice(line: str) -> bool:
+    return line.lstrip().startswith(STDERR_NOTICE_PREFIXES)
+
 
 def bash_envelope_text(event: dict) -> str | None:
     """The text of a normalised user event that is one of the CLI's bash
@@ -4470,8 +4483,15 @@ class ClaudeSession:
     def _read_stderr(self, proc: subprocess.Popen, generation: int) -> None:
         for line in proc.stderr:
             line = line.rstrip("\n")
-            if line and generation == self._generation:
-                self.hub.publish({"type": "wrapper", "subtype": "stderr", "line": line})
+            if not line or generation != self._generation:
+                continue
+            if is_stderr_notice(line):
+                # Kept for the console, never drawn: the window paints every
+                # stderr line as a red error card.
+                if sys.stderr is not None:
+                    sys.stderr.write("[claude] " + line + "\n")
+                continue
+            self.hub.publish({"type": "wrapper", "subtype": "stderr", "line": line})
 
     def _write_line(self, obj: dict) -> None:
         if not self.proc or not self.proc.stdin or self.proc.poll() is not None:
