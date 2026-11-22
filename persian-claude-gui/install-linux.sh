@@ -152,7 +152,7 @@ After=network.target
 [Service]
 ExecStart=$PY $DEST/server.py --serve --port $PORT --ui terminal --cwd %h
 Environment=PYTHONIOENCODING=utf-8
-Environment=PATH=$(dirname "$CLAUDE"):$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PATH=$(dirname "$CLAUDE"):$HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Restart=on-failure
 RestartSec=3
 
