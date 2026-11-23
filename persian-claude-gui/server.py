@@ -1000,6 +1000,10 @@ def free_port() -> int:
 # more, so this is the only bound left on Hub memory -- reset() used to supply
 # one by accident, every time the single session was swapped.
 HISTORY_MAX = 5000
+# Wrapper events that each set one whole piece of a tab's chrome; the Hub keeps
+# the latest of each past the bound above (Hub._sticky).
+STICKY_SUBTYPES = frozenset({"init_info", "model", "effort", "output_style",
+                             "posture", "usage", "statusline"})
 
 
 class Hub:
@@ -1029,6 +1033,14 @@ class Hub:
         # reconnect landing mid-turn left the window busy FOREVER, which is
         # the "finished session still says it is thinking" report.
         self._seq = 0
+        # The latest event of each STATE subtype, per tab, kept outside the
+        # bounded bucket. `init_info` is published once per spawn and carries
+        # the model catalogue: a long conversation streams thousands of deltas
+        # after it, the bucket drops it, and a reloaded window then had no model
+        # list at all -- the model menu simply vanished from every old tab.
+        # Each of these is a whole-state setter on the client, so the latest
+        # one alone is the truth.
+        self._sticky: dict[str | None, dict[str, dict]] = {}
         self.last_empty_at: float | None = time.monotonic()
 
     def subscribe(self, after: int = 0) -> queue.Queue:
@@ -1047,8 +1059,15 @@ class Hub:
             # events have never been processed by that window, so they are
             # live-equivalent. Marked on a shallow COPY: the stored event is
             # replayed to every future subscriber and must stay pristine.
-            for bucket in self._history.values():
-                for event in bucket:
+            #
+            # Sticky state the bucket has already dropped goes first, in seq
+            # order, so everything still in the bucket lands on top of it.
+            for tab, bucket in self._history.items():
+                oldest = bucket[0].get("seq", 0) if bucket else float("inf")
+                kept = sorted((e for e in self._sticky.get(tab, {}).values()
+                               if after < e.get("seq", 0) < oldest),
+                              key=lambda e: e.get("seq", 0))
+                for event in [*kept, *bucket]:
                     if event.get("seq", 0) > after:
                         q.put(event if after else {**event, "replayed": True})
             self._clients.add(q)
@@ -1069,6 +1088,8 @@ class Hub:
             event["seq"] = self._seq
             bucket = self._history.setdefault(event.get("tab"), [])
             bucket.append(event)
+            if event.get("type") == "wrapper" and event.get("subtype") in STICKY_SUBTYPES:
+                self._sticky.setdefault(event.get("tab"), {})[event["subtype"]] = event
             if len(bucket) > HISTORY_MAX:
                 del bucket[:-HISTORY_MAX]
             targets = list(self._clients)
@@ -1090,6 +1111,7 @@ class Hub:
         """
         with self._lock:
             self._history.pop(tab, None)
+            self._sticky.pop(tab, None)
         self.publish({"type": "wrapper", "subtype": "reset", "tab": tab})
 
     def drop(self, tab: str) -> None:
@@ -1097,6 +1119,7 @@ class Hub:
         nothing it publishes from here on is kept either."""
         with self._lock:
             self._history.pop(tab, None)
+            self._sticky.pop(tab, None)
             self._closed.add(tab)
 
 
@@ -2786,7 +2809,10 @@ HISTORY_FILE = Path.home() / ".claude" / "history.jsonl"
 # so every write here takes the same lock -- measured §5.8, non-negotiable.
 HISTORY_LOCK_STALE = 15.0    # a lock older than this belonged to a dead process
 HISTORY_LOCK_WAIT = 2.0      # how long a prune may hold us up before we give up
-HISTORY_MAX = 300            # prompts handed to one window; the file has ~9k
+# NOT `HISTORY_MAX`: that name is the Hub's replay bound above, and a second
+# assignment at module level silently cut every tab's replay from 5000 events
+# to 300 (2026-09-05 → 2026-11-23).
+PROMPT_HISTORY_MAX = 300     # prompts handed to one window; the file has ~9k
 
 
 def _take_history_lock(lock: Path) -> bool:
@@ -2818,7 +2844,7 @@ def _take_history_lock(lock: Path) -> bool:
             return False
 
 
-def read_history(cwd: Path, limit: int = HISTORY_MAX) -> list[str]:
+def read_history(cwd: Path, limit: int = PROMPT_HISTORY_MAX) -> list[str]:
     """This project's prompts, oldest first -- Up walks backwards from the end.
 
     Consecutive repeats are folded, because a prompt re-sent twice is one entry

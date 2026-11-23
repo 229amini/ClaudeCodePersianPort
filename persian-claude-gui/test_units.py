@@ -1334,6 +1334,41 @@ check("a busy tab is capped at HISTORY_MAX",
       [e["n"] for e in kept if e["tab"] == "loud"] == [3, 4, 5, 6, 7])
 check("the cap is per tab, so a quiet tab keeps its one event",
       [e["n"] for e in kept if e["tab"] == "quiet"] == [-1])
+check("the Hub's bound is 5000 and nothing else rebinds the name",
+      server.HISTORY_MAX == 5000 and server.PROMPT_HISTORY_MAX == 300)
+
+print("Hub: the latest state events outlive the cap")
+# The model menu vanished from every long-lived tab after a reload: the one
+# init_info its spawn published had been pushed out by streamed deltas.
+sticky = server.Hub()
+try:
+    server.HISTORY_MAX = 5
+    long_tab = server.TabHub(sticky, "long")
+    long_tab.publish({"type": "wrapper", "subtype": "init_info", "info": {"models": ["m"]}})
+    long_tab.publish({"type": "wrapper", "subtype": "effort", "effort": "low"})
+    long_tab.publish({"type": "wrapper", "subtype": "effort", "effort": "high"})
+    for n in range(8):
+        long_tab.publish({"type": "stream_event", "n": n})
+    replay = _drain(sticky.subscribe())
+    resumed = _drain(sticky.subscribe(after=replay[-1]["seq"] - 2))
+    long_tab.publish({"type": "wrapper", "subtype": "effort", "effort": "max"})
+    fresh = _drain(sticky.subscribe())
+    long_tab.reset()
+    after_reset = _drain(sticky.subscribe())
+finally:
+    server.HISTORY_MAX = _old_max
+check("a dropped init_info and the LATEST dropped effort replay first, in order",
+      [e.get("subtype") or e.get("n") for e in replay[:2]] == ["init_info", "effort"]
+      and replay[1]["effort"] == "high" and all(e.get("replayed") for e in replay))
+check("then the bucket, unchanged",
+      [e.get("n") for e in replay[2:]] == [3, 4, 5, 6, 7])
+check("a cursor resume gets only what it missed, no sticky repeat",
+      [e.get("n") for e in resumed] == [6, 7])
+check("a sticky event still in the bucket is not sent twice",
+      [e.get("effort") for e in fresh if e.get("subtype") == "effort"] == ["max"]
+      and fresh[0].get("subtype") == "init_info")
+check("reset forgets the sticky state with the bucket",
+      [e.get("subtype") for e in after_reset] == ["reset"])
 
 print("Hub.drop(tab): a closed tab replays nothing, ever")
 closing = server.Hub()
