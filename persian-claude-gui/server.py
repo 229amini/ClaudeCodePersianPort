@@ -108,6 +108,10 @@ ASK_TIMEOUT = None
 AUDIT_TARGET_KEYS = ("file_path", "notebook_path", "command", "url", "pattern",
                      "query", "path", "skill", "description", "prompt")
 
+# The page token in a logged request line (`?t=…` or `&t=…`), redacted by
+# Handler.log_message.
+_TOKEN_IN_QUERY = re.compile(r"([?&])t=[^&\s\"]*")
+
 
 def audit_target(tool_input) -> str:
     if not isinstance(tool_input, dict):
@@ -5594,8 +5598,11 @@ class Handler(BaseHTTPRequestHandler):
         return self.sessions.get(tab) if tab else None
 
     def log_message(self, fmt: str, *args) -> None:
+        # The request line carries the token as ?t=; under --serve stderr is
+        # the systemd journal, which must never hold it (wiki/linux-ssh.md).
         if self.server.verbose:  # type: ignore[attr-defined]
-            sys.stderr.write("[http] " + (fmt % args) + "\n")
+            line = _TOKEN_IN_QUERY.sub(r"\1t=<token>", fmt % args)
+            sys.stderr.write("[http] " + line + "\n")
 
     # --- helpers -------------------------------------------------------
 
