@@ -386,10 +386,15 @@ const metaSaid = (text) => [...log.querySelectorAll(".msg")]
   out.a1Chips = chipCount();
   out.a1Errors = errorsSaying(FA.pasteFailed);
 
-  // 300 KiB of text is past the CLI's own 256 KiB at-mention cap, so it must be
-  // refused BEFORE it is base64-encoded inside the tab.
+  // 300 KiB is past the CLI's 256 KiB at-mention cap, but no longer refused: the
+  // server hands it over as a path for Read (2026-12-01). Past 5 MB is refused
+  // BEFORE it is base64-encoded inside the tab.
   attachMark = calls.length;
-  await drop(new File(["a".repeat(300 * 1024)], "big.log", { type: "text/plain" }), 2);
+  await drop(new File(["a".repeat(300 * 1024)], "mid.log", { type: "text/plain" }), 2);
+  out.a1MidCalled = since("/api/attach/paste", attachMark);
+  out.a1MidChips = chipCount();
+  attachMark = calls.length;
+  await drop(new File(["a".repeat(5 * 1024 * 1024 + 1)], "big.log", { type: "text/plain" }), 3);
   out.a1BigCalled = since("/api/attach/paste", attachMark);
   out.a1BigChips = chipCount();
   out.a1BigErrors = errorsSaying(FA.pasteFailed);
@@ -397,7 +402,7 @@ const metaSaid = (text) => [...log.querySelectorAll(".msg")]
   // The server's own refusal reads as the same sentence, because every reason it
   // can refuse looks identical from here.
   attachStatus = 400;
-  await drop(new File(["salam"], "deny.txt", { type: "text/plain" }), 3);
+  await drop(new File(["salam"], "deny.txt", { type: "text/plain" }), 4);
   out.a1DeniedErrors = errorsSaying(FA.pasteFailed);
   out.a1DeniedChips = chipCount();
   attachStatus = 200;
@@ -405,7 +410,7 @@ const metaSaid = (text) => [...log.querySelectorAll(".msg")]
   // And an image is still an image: same route, same body it always sent.
   attachMark = calls.length;
   await drop(new File([new Uint8Array([137, 80, 78, 71])], "x.png",
-                      { type: "image/png" }), 4);
+                      { type: "image/png" }), 5);
   out.a1ImageCalled = since("/api/attach/paste", attachMark);
   out.a1ImageType = bodyOf("/api/attach/paste")?.media_type ?? "";
   out.a1ImageChips = chipCount();
@@ -692,23 +697,27 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
           f"data «{m.get('a1Data')}» / chips {m.get('a1Chips')} / "
           f"errors {m.get('a1Errors')}")
 
-    check("300 KiB is refused before it is ever encoded: no call, one sentence",
+    check("300 KiB (past the CLI's @ cap) still posts and adds a chip",
+          m.get("a1MidCalled") is True and m.get("a1MidChips") == 2,
+          f"called={m.get('a1MidCalled')} / chips {m.get('a1MidChips')}")
+
+    check("past 5 MB is refused before it is ever encoded: no call, one sentence",
           m.get("a1BigCalled") is False and m.get("a1BigErrors") == 1
-          and m.get("a1BigChips") == 1,
+          and m.get("a1BigChips") == 2,
           f"called={m.get('a1BigCalled')} / errors {m.get('a1BigErrors')} / "
           f"chips {m.get('a1BigChips')}")
 
     check("a 400 from the server reads as the same sentence, and adds no chip",
-          m.get("a1DeniedErrors") == 2 and m.get("a1DeniedChips") == 1,
+          m.get("a1DeniedErrors") == 2 and m.get("a1DeniedChips") == 2,
           f"errors {m.get('a1DeniedErrors')} / chips {m.get('a1DeniedChips')}")
 
     check("the refusal names the rule, so it is actionable",
-          "۲۵۶" in (m.get("faPasteFailed") or ""),
+          "۵ مگابایت" in (m.get("faPasteFailed") or ""),
           m.get("faPasteFailed") or "")
 
     check("an image still posts exactly as it did, media_type and all",
           m.get("a1ImageCalled") is True and m.get("a1ImageType") == "image/png"
-          and m.get("a1ImageChips") == 2,
+          and m.get("a1ImageChips") == 3,
           f"called={m.get('a1ImageCalled')} / type «{m.get('a1ImageType')}» / "
           f"chips {m.get('a1ImageChips')}")
 

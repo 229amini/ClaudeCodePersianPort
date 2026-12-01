@@ -211,7 +211,9 @@ png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 32).decode()
 path = server.save_pasted_file("image/png", png)
 check("writes a .png and returns its path", path is not None and path.endswith(".png")
       and Path(path).read_bytes().startswith(b"\x89PNG"))
-check("rejects a non-image media type", server.save_pasted_file("text/html", png) is None)
+not_image = server.save_pasted_file("text/html", png)
+check("a non-image media type is never stored as an image (a .bin for Read)",
+      not_image is not None and not_image.endswith(".bin"))
 check("rejects bad base64", server.save_pasted_file("image/png", "not!base64") is None)
 check("rejects empty payload", server.save_pasted_file("image/png", "") is None)
 oversize = base64.b64encode(b"0" * (server.MAX_IMAGE_BYTES + 1)).decode()
@@ -254,12 +256,27 @@ check("text behind an image or .pdf name is stored as .txt",
       png_named is not None and png_named.endswith(".txt")
       and pdf_named is not None and pdf_named.endswith(".txt"))
 
-check("a binary is refused: a NUL byte is the test",
-      saved(b"PK\x03\x04\x14\x00\x00\x00\x08\x00", "bundle.zip") is None)
-check("256 KiB + 1 is refused at our door, not the CLI's",
-      saved(b"a" * (server.MAX_TEXT_BYTES + 1), "big.log") is None)
-check("256 KiB exactly is accepted",
-      saved(b"a" * server.MAX_TEXT_BYTES, "just-fits.log") is not None)
+zip_raw = b"PK\x03\x04\x14\x00\x00\x00\x08\x00"
+bundle = saved(zip_raw, "bundle.zip")
+check("a binary is spilled byte for byte under its own extension",
+      bundle is not None and bundle.endswith(".zip")
+      and Path(bundle).read_bytes() == zip_raw)
+big = saved(b"a" * (server.MAX_TEXT_BYTES + 1), "big.log")
+check("256 KiB + 1 is spilled too (2026-12-01), not refused",
+      big is not None and big.endswith(".log"))
+fits = saved(b"a" * server.MAX_TEXT_BYTES, "just-fits.log")
+check("256 KiB exactly is accepted", fits is not None)
+check("past MAX_SPILL_BYTES is refused at our door",
+      saved(b"a" * (server.MAX_SPILL_BYTES + 1), "huge.log") is None)
+
+print("build_message_blocks: @ for what the CLI reads, a path for the rest")
+text_of = lambda paths: server.build_message_blocks("x", paths)[-1]["text"]  # noqa: E731
+check("text within 256 KiB is an @-mention",
+      text_of([fits]) == f'x @"{fits}"')
+check("text past 256 KiB is a labelled path for Read",
+      text_of([big]) == f'x {server.READ_PATH_LABEL} "{big}"')
+check("a binary is a labelled path for Read",
+      text_of([bundle]) == f'x {server.READ_PATH_LABEL} "{bundle}"')
 
 utf16 = saved("سلام".encode("utf-16"), "notepad.txt")
 check("a UTF-16 BOM file is re-encoded as UTF-8 (the CLI reads UTF-8)",

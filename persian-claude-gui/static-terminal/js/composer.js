@@ -1652,18 +1652,16 @@ export function makeComposer(root, cell) {
        temp file and we attach that; from here on it is an ordinary attachment.
 
        Since A1 that is any file, not only an image: an image becomes a real
-       image block, anything else has to decode as text and fit the CLI's own
-       256 KiB at-mention cap. The SERVER decides both, and it is the only layer
-       that can — every failure on the CLI's side of an `@path` read is a silent
-       null. What the size check here buys is only that a 4 GB video is never
-       base64-encoded inside the tab first; the refusal the colleague reads is
-       the same one either way. */
-    const ATTACH_LIMITS = { image: 5 * 1024 * 1024, text: 256 * 1024 };
+       image block, small text an `@path` mention, and anything else (past the
+       CLI's 256 KiB at-mention cap, or not text) a plain path the model opens
+       with Read (server.py build_message_blocks, 2026-12-01). The SERVER
+       decides; the one refusal left is past 5 MB (MAX_SPILL_BYTES), checked
+       here too only so a 4 GB video is never base64-encoded inside the tab. */
+    const ATTACH_LIMIT = 5 * 1024 * 1024;
     async function attachBytes(files) {
       for (const file of files) {
         try {
-          const kind = file.type.startsWith("image/") ? "image" : "text";
-          if (file.size > ATTACH_LIMITS[kind]) throw new Error("too large: " + file.size);
+          if (file.size > ATTACH_LIMIT) throw new Error("too large: " + file.size);
           const { path } = await api("/api/attach/paste", {
             media_type: file.type,
             name: file.name,

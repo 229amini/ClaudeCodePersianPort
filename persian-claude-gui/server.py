@@ -2662,6 +2662,15 @@ SENT_IMAGES: set[str] = set()
 # says nothing at all — see save_pasted_file's docstring for why that makes
 # this constant ours to enforce rather than the CLI's.
 MAX_TEXT_BYTES = 256 * 1024
+# A dropped or pasted file the at-mention cannot carry (past MAX_TEXT_BYTES, or
+# not text at all) is still spilled, up to this, and handed to the model as a
+# plain path it opens with its own Read tool -- which has no 256 KiB cap and
+# reads PDFs. Sized to fit MAX_BODY_BYTES once base64-encoded. A file picked
+# with «+» has a real path and is never spilled, so it has no cap at all.
+MAX_SPILL_BYTES = 5 * 1024 * 1024
+# What the model reads in front of such a path. Persian, because the colleague
+# reads it too: it stays in their own message bubble.
+READ_PATH_LABEL = "فایل پیوست:"
 PASTE_DIR = Path(tempfile.gettempdir()) / "persian-claude-gui-paste"
 # `"` and `#` are not merely awkward in a filename, they are grammar: the CLI's
 # mention scanner reads `@"([^"]+)"` and splits a `#L10-20` line range off the
@@ -2712,6 +2721,31 @@ def _safe_paste_name(name: str) -> tuple[str, str]:
     return (stem or "file")[:60], suffix
 
 
+def _safe_spill_name(name: str) -> tuple[str, str]:
+    """Stem and suffix for a non-text spill: the client's name, cleaned as in
+    _safe_paste_name, but with its own extension kept (or `.bin`)."""
+    clean = "".join(c for c in name
+                    if c.isprintable() and c not in UNSAFE_NAME_CHARS).strip(" .")
+    stem, _, ext = clean.rpartition(".")
+    if not stem:
+        stem, ext = clean, ""
+    suffix = ("." + ext).lower() if ext and len(ext) <= 10 else ".bin"
+    return (stem or "file")[:60], suffix
+
+
+def _mentionable(path: Path) -> bool:
+    """Whether the CLI's own at-mention read can carry this file: text, and
+    within its silent 256 KiB cap. Anything else goes to the model as a path."""
+    try:
+        if path.stat().st_size > MAX_TEXT_BYTES:
+            return False
+        raw = path.read_bytes()
+    except OSError:
+        return False
+    # UTF-16 decodes in _as_utf8_text, but the CLI's reader assumes UTF-8.
+    return raw[:2] not in (b"\xff\xfe", b"\xfe\xff") and _as_utf8_text(raw) is not None
+
+
 def save_pasted_file(media_type: str, data: str, name: str = "") -> str | None:
     """Spill pasted or dropped bytes to disk and hand back their path.
 
@@ -2725,10 +2759,12 @@ def save_pasted_file(media_type: str, data: str, name: str = "") -> str | None:
     no tool call, no permission prompt, so nothing about this reaches the broker.
     But **every failure on that side is a silent `return null`**: too big, a
     `permissions.deny` Read rule, an undecodable byte. All three are
-    indistinguishable from success by the time the model answers, so the size
-    and text-decodability checks are made HERE, where a refusal can still be a
-    sentence the colleague can act on. `media_type` is ignored for text —
-    Windows reports `""` for a dropped `.log`.
+    indistinguishable from success by the time the model answers. So a file the
+    at-mention cannot carry (past 256 KiB, or not text) is no longer refused
+    (2026-12-01): it is spilled anyway and build_message_blocks hands it to the
+    model as a plain path for its Read tool. The only refusal left is past
+    MAX_SPILL_BYTES. `media_type` is ignored for non-images — Windows reports
+    `""` for a dropped `.log`.
     """
     try:
         raw = base64.b64decode(data, validate=True)
@@ -2743,10 +2779,17 @@ def save_pasted_file(media_type: str, data: str, name: str = "") -> str | None:
             return None
         stem = f"paste-{uuid.uuid4().hex[:12]}"
     else:
-        raw = _as_utf8_text(raw)
-        if raw is None or len(raw) > MAX_TEXT_BYTES:
+        if len(raw) > MAX_SPILL_BYTES:
             return None
-        safe_stem, suffix = _safe_paste_name(name)
+        text = _as_utf8_text(raw)
+        if text is not None:
+            raw = text
+            safe_stem, suffix = _safe_paste_name(name)
+        else:
+            # Not text: kept byte for byte under its own extension, because the
+            # Read tool picks its decoder (PDF, notebook, image) by the suffix.
+            # build_message_blocks hands it over as a path, never an `@`.
+            safe_stem, suffix = _safe_spill_name(name)
         stem = f"paste-{uuid.uuid4().hex[:8]}-{safe_stem}"
 
     PASTE_DIR.mkdir(parents=True, exist_ok=True)
@@ -2768,6 +2811,11 @@ def build_message_blocks(text: str, attachments: list[str],
     anyone — and both a temp paste (`%TEMP%` is under the profile) and any file
     the paperclip picks can carry a space. `@"([^"]+)"` is the CLI's own quoted
     alternative and it is scanned first (§5.2).
+
+    A file the at-mention would drop in silence — past its 256 KiB cap, not
+    UTF-8 text, or an image past MAX_IMAGE_BYTES — goes as a labelled plain
+    path instead (READ_PATH_LABEL), and the model opens it with Read. That read
+    is an ordinary tool call, so it goes through the permission broker.
     """
     blocks: list[dict] = []
     mentions: list[str] = []
@@ -2788,8 +2836,10 @@ def build_message_blocks(text: str, attachments: list[str],
                     "data": base64.b64encode(path.read_bytes()).decode("ascii"),
                 },
             })
-        else:
+        elif _mentionable(path):
             mentions.append(f'@"{path}"')
+        else:
+            mentions.append(f'{READ_PATH_LABEL} "{path}"')
 
     combined = " ".join([text, *mentions]).strip()
     if combined:
