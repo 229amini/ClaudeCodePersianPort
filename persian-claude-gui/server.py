@@ -5326,6 +5326,168 @@ def stop_all(sessions: dict[str, ClaudeSession]) -> None:
         session.stop()
 
 
+# --- open conversations survive a relaunch (terminal edition, desktop) -------
+#
+# Closing the window still stops every `claude` (idle_watchdog): nothing keeps
+# running unseen. What survives is the LIST -- which conversations were open,
+# in which folder, under which tab id -- plus the window's layout blob, and the
+# next launch resumes each one with --resume. Kept by the server because the
+# page origin changes every run (random port), so no browser store outlives
+# a relaunch (static-terminal/js/prefs.js PREFS_STORE). wiki/restore-tabs.md.
+#
+# Set in main(): terminal edition, a real window, not --serve (which outlives
+# every window anyway), or --restore for a gate with a throwaway state dir.
+RESTORE = False
+RESTORE_SAVE_EVERY = 2.0
+_RESTORE_LOCK = threading.Lock()
+_restore_written: str | None = None
+_restore_final = False
+_restore_pending = False
+
+
+def restore_file() -> Path:
+    # servers.state_dir()'s folder, and its PCG_STATE_DIR override for gates.
+    if os.environ.get("PCG_STATE_DIR"):
+        return Path(os.environ["PCG_STATE_DIR"]) / "open-tabs.json"
+    base = os.environ.get("APPDATA")
+    return (Path(base) if base else Path.home() / ".config") / "persian-claude" / "open-tabs.json"
+
+
+def _pid_alive(pid: int) -> bool:
+    """Is PID a running process? Never os.kill(pid, 0): on Windows that is
+    TerminateProcess."""
+    if not isinstance(pid, int) or pid <= 0 or pid == os.getpid():
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+            return True
+        except PermissionError:
+            return True
+        except OSError:
+            return False
+    import ctypes
+    kernel = ctypes.windll.kernel32
+    handle = kernel.OpenProcess(0x1000, False, pid)   # QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def load_restore() -> dict:
+    try:
+        raw = json.loads(restore_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def restore_snapshot(owner: bool = True) -> dict:
+    with _SESSIONS_LOCK:
+        items = list(Handler.sessions.items())
+        active = Handler.active
+    return {
+        "v": 1,
+        # Who holds these conversations right now: a second window launched
+        # meanwhile must not resume the same transcripts (two processes on one
+        # .jsonl is corruption -- tab_running) nor overwrite this list.
+        "pid": os.getpid() if owner else None,
+        "active": active,
+        "tabs": [{"tab": tab, "session_id": s.session_id, "cwd": str(s.cwd),
+                  "worktree": s.worktree} for tab, s in items],
+        "layout": Handler.layout,
+    }
+
+
+def save_restore(owner: bool = True) -> None:
+    """Write the list when it changed. Called on a timer rather than from every
+    place a tab or its session id changes (open, close, system/init, /branch):
+    one writer, nothing to forget, and a PC switched off mid-session loses at
+    most RESTORE_SAVE_EVERY of it."""
+    global _restore_written, _restore_final
+    data = json.dumps(restore_snapshot(owner), ensure_ascii=False)
+    with _RESTORE_LOCK:
+        # After the last write (owner=False, at shutdown) the timer must not
+        # put this pid back: the next launch would think the list is held.
+        if _restore_final or data == _restore_written:
+            return
+        _restore_final = not owner
+        path = restore_file()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(data, encoding="utf-8")
+            os.replace(tmp, path)
+            _restore_written = data
+        except OSError:
+            pass   # a read-only profile costs the memory, never the window
+
+
+def restore_saver() -> None:
+    while True:
+        time.sleep(RESTORE_SAVE_EVERY)
+        save_restore()
+
+
+def restore_tabs(wait: bool = False) -> int:
+    """Reopen what the last run left open. Returns how many came back.
+
+    The list's owner still alive is usually the window closed a moment ago:
+    its server notices the dropped SSE at the next heartbeat and leaves
+    IDLE_SHUTDOWN_SECONDS later. With WAIT, give it that long to exit and
+    write its last list. Still alive after that, it is a second window that
+    really is open: it keeps the list and RESTORE goes off for this run."""
+    global RESTORE
+    saved = load_restore()
+    deadline = time.time() + SSE_HEARTBEAT_SECONDS + IDLE_SHUTDOWN_SECONDS + 5
+    while _pid_alive(saved.get("pid")):
+        if not wait or time.time() > deadline:
+            RESTORE = False
+            return 0
+        time.sleep(0.25)
+        saved = load_restore()
+    layout = saved.get("layout")
+    Handler.layout = layout if isinstance(layout, dict) else None
+    opened = 0
+    for entry in (saved.get("tabs") or [])[:MAX_TABS]:
+        if not isinstance(entry, dict):
+            continue
+        cwd = Path(str(entry.get("cwd") or ""))
+        if not entry.get("cwd") or not cwd.is_dir():
+            continue   # the folder was moved or deleted since
+        worktree = entry.get("worktree") if isinstance(entry.get("worktree"), str) else None
+        sid = entry.get("session_id") if isinstance(entry.get("session_id"), str) else None
+        if sid and transcript_path(worktree_path(cwd, worktree) if worktree else cwd,
+                                   sid) is None:
+            continue   # deleted from the sidebar: --resume would only fail
+        if sid and tab_running(Handler.sessions, sid):
+            continue   # reopened by hand while this waited (restore_boot)
+        tab = entry.get("tab") if isinstance(entry.get("tab"), str) else None
+        # A conversation that never had a turn has no session id: it comes
+        # back as a fresh one in the same folder, which is all it ever was.
+        if Handler.open_tab(cwd, resume_id=sid, worktree=worktree, tab_id=tab):
+            opened += 1
+    active = saved.get("active")
+    if opened and isinstance(active, str):
+        Handler.activate_tab(active)
+    return opened
+
+
+def restore_boot(wait: bool) -> None:
+    global _restore_pending
+    try:
+        restore_tabs(wait)
+    finally:
+        _restore_pending = False
+    if RESTORE:   # still the owner (restore_tabs clears it otherwise)
+        save_restore()
+        threading.Thread(target=restore_saver, daemon=True).start()
+
+
 # One base64 image at MAX_IMAGE_BYTES is ~6.7 MB of JSON; 8 MiB is that with
 # room to spare and still far below anything worth worrying about locally.
 MAX_BODY_BYTES = 8 * 1024 * 1024
@@ -5348,6 +5510,9 @@ class Handler(BaseHTTPRequestHandler):
     # which one an endpoint means when it is given no `tab`.
     sessions: dict[str, ClaudeSession] = {}
     active: str = ""
+    # The terminal window's layout blob (split, cell -> tab, dividers), kept
+    # for the next launch when RESTORE is on. Opaque here.
+    layout: dict | None = None
 
     # --- tabs ----------------------------------------------------------
 
@@ -5355,7 +5520,8 @@ class Handler(BaseHTTPRequestHandler):
     def open_tab(cls, cwd: Path, resume_id: str | None = None,
                  fork_id: str | None = None,
                  worktree: str | None = None,
-                 fork_at: str | None = None) -> str | None:
+                 fork_at: str | None = None,
+                 tab_id: str | None = None) -> str | None:
         """Spawn one more conversation and make it active, or None at the cap.
 
         The boot tab comes through here too, so there is one spawn path rather
@@ -5365,7 +5531,10 @@ class Handler(BaseHTTPRequestHandler):
         spawned, and the seventh `claude` process was already running by the
         time anything noticed.
         """
-        tab = uuid.uuid4().hex
+        # TAB_ID: a restored tab keeps last run's id, so the saved layout's
+        # cell -> tab map still names it.
+        tab = tab_id if tab_id and re.fullmatch(r"[0-9a-f]{32}", tab_id) \
+            and tab_id not in cls.sessions else uuid.uuid4().hex
         view = TabHub(cls.hub, tab)
         session = ClaudeSession(cwd=cwd, hub=view, claude_bin=cls.claude_bin,
                                 broker=PermissionBroker(view), worktree=worktree)
@@ -5601,6 +5770,14 @@ class Handler(BaseHTTPRequestHandler):
                 # The tab strip's ⎇ chip, and null for the ordinary case.
                 "worktree": session.worktree,
             } for tab, session in list(cls.sessions.items())],
+            # The window posts its layout back (/api/layout) only when told the
+            # server keeps it, and reads it on a fresh page with no layout of
+            # its own -- the first page after a relaunch.
+            "restore": RESTORE,
+            "layout": cls.layout if RESTORE else None,
+            # Still waiting for the last window to exit (restore_boot): the
+            # list is about to grow, so the window keeps its layout restore.
+            "restoring": _restore_pending,
         }
 
     def _target(self, tab: str | None) -> ClaudeSession | None:
@@ -6087,6 +6264,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.close_tab(wanted)
             self._send_json(HTTPStatus.OK, {"ok": True, "active": Handler.active})
+        elif parsed.path == "/api/layout":
+            layout = body.get("layout")
+            if not isinstance(layout, dict) or len(json.dumps(layout)) > 8192:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad layout"})
+                return
+            Handler.layout = layout
+            self._send_json(HTTPStatus.OK, {"ok": True})
         elif parsed.path == "/api/interrupt":
             session = self._target(tab)
             if session is None:
@@ -6822,6 +7006,10 @@ def idle_watchdog(hub: Hub, sessions: dict[str, ClaudeSession],
     time.sleep(grace)
     while True:
         if hub.idle_seconds() > IDLE_SHUTDOWN_SECONDS:
+            # The list as the window left it, BEFORE the processes go: what
+            # was open is what the next launch reopens.
+            if RESTORE:
+                save_restore(owner=False)
             stop_all(sessions)
             if Handler.login:
                 Handler.login.cancel()   # a login left waiting for its code
@@ -6832,6 +7020,7 @@ def idle_watchdog(hub: Hub, sessions: dict[str, ClaudeSession],
 
 def serve(cwd: Path, open_window: bool, verbose: bool,
           port: int = 0, keep_alive: bool = False) -> None:
+    global _restore_pending
     # --serve keeps one token across restarts (persistent_token); a window
     # launched from a shortcut gets a fresh one every time, as it always has.
     token = persistent_token() if keep_alive else secrets.token_urlsafe(32)
@@ -6868,6 +7057,16 @@ def serve(cwd: Path, open_window: bool, verbose: bool,
             print(f"[server] listening: {url}", flush=True)
 
     remember_recent(cwd)
+    # Before the window opens, so its first /api/tabs already lists them.
+    # Each is a Popen that returns at once; the CLIs boot while Edge does.
+    # The last window still on its way out: wait for it off-thread, and the
+    # resumed tabs' `resumed` events make the window ask for the list again.
+    if RESTORE:
+        if _pid_alive(load_restore().get("pid")):
+            _restore_pending = True
+            threading.Thread(target=restore_boot, args=(True,), daemon=True).start()
+        else:
+            restore_boot(False)
     # Fill _META_CACHE while Edge is still starting, so the sidebar's first
     # /api/projects waits on a scan already under way instead of starting one.
     threading.Thread(target=list_projects, daemon=True).start()
@@ -6892,6 +7091,8 @@ def serve(cwd: Path, open_window: bool, verbose: bool,
     except KeyboardInterrupt:
         pass
     finally:
+        if RESTORE:
+            save_restore(owner=False)
         stop_all(Handler.sessions)
 
 
@@ -6899,7 +7100,7 @@ def main() -> None:
     # The edition decides the static folder, the window title and the version
     # number, and nothing else. Rebinding the module globals every reader
     # already looks at beats threading a parameter through serve().
-    global UI_EDITION, STATIC_DIR, APP_TITLE, APP_VERSION, REMOTE
+    global UI_EDITION, STATIC_DIR, APP_TITLE, APP_VERSION, REMOTE, RESTORE
 
     parser = argparse.ArgumentParser(description="Persian RTL front-end for Claude Code")
     parser.add_argument("--cwd", default=os.getcwd(),
@@ -6916,9 +7117,16 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=0,
                         help="listen on this port (default: a free one; "
                              f"{SERVE_PORT} with --serve)")
+    parser.add_argument("--restore", action="store_true",
+                        help="reopen last run's conversations and keep the list even "
+                             "with --no-window (gates; set PCG_STATE_DIR)")
     args = parser.parse_args()
 
     REMOTE = args.serve
+    # Terminal edition in a real window only: a --no-window dev or gate run
+    # must neither reopen the user's conversations nor overwrite their list.
+    RESTORE = args.restore or (args.ui == "terminal" and not args.serve
+                               and not args.no_window)
     UI_EDITION = args.ui
     folder, APP_TITLE, APP_VERSION = EDITIONS[UI_EDITION]
     STATIC_DIR = HERE / folder

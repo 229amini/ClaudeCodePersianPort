@@ -1204,35 +1204,52 @@ async function loadTabs() {
    server binds a random free port every run, so the page origin differs run to
    run and neither store survives a relaunch, but localStorage would leave one
    dead entry per port behind forever while sessionStorage cleans itself up when
-   the window closes. The scope is therefore exactly what was asked for: across
-   a RELOAD, not across a relaunch.
+   the window closes. The scope of THIS store is therefore a RELOAD; a relaunch
+   is the server's copy below.
 
    This is the first and only client-side persistence in this project. Keep it
    that way: one key, one shape, and a try/catch around both ends because a
    window with site data blocked must still boot. */
 const LAYOUT_KEY = "pcg.layout";
 
+/* Across a RELAUNCH too, since 2026-12-01: the server keeps the open
+   conversations under the same tab ids (server.py RESTORE), so it keeps this
+   same record for them. Posted only when /api/tabs says it does (`restore`);
+   read only by a page with no record of its own — the first after a relaunch. */
+let serverKeeps = false;
+let serverLayout = null;
+let layoutPost = 0;
+
 function saveLayout() {
   // Through prefs.js, whose PREFS_STORE says which store (§D13); it swallows
   // a blocked or full store itself - no store, no memory of the layout.
-  writePref(LAYOUT_KEY,
-      { v: 2, split: cells.length, cells: cells.map((one) => one.tab || ""),
-        // The dividers' positions (§D6); a v1 record simply has none.
-        rows: fractions?.rows, rowH: fractions?.rowH,
-        rail: railOn });
+  const layout = { v: 2, split: cells.length, cells: cells.map((one) => one.tab || ""),
+                   // The dividers' positions (§D6); a v1 record simply has none.
+                   rows: fractions?.rows, rowH: fractions?.rowH,
+                   rail: railOn };
+  writePref(LAYOUT_KEY, layout);
+  if (!serverKeeps) return;
+  clearTimeout(layoutPost);   // a divider drag saves on every step
+  layoutPost = setTimeout(() => {
+    api("/api/layout", { layout }).catch(() => {});   // best effort, like the store
+  }, 300);
 }
 
 /* ONCE per page load, and it says how many conversations it actually put back.
    applyTabs() runs on every reconnect too, and a reconnect after the user has
    closed everything must not resurrect the layout they left behind; zero
-   placed means the caller's own pick runs, exactly as it does today. */
+   placed means the caller's own pick runs, exactly as it does today.
+   Not spent while the server says `restoring`: after a relaunch it can still
+   be waiting for the previous window to exit (server.py restore_boot), so
+   this list is empty and the conversations arrive on a later one. */
 let layoutRestored = false;
+let serverRestoring = false;
 
 function restoreLayout(alive) {
-  if (layoutRestored) return 0;
+  if (layoutRestored || serverRestoring) return 0;
   layoutRestored = true;
   // Absent, unreadable, or something else wrote over the key: all null.
-  const saved = readPref(LAYOUT_KEY);
+  const saved = readPref(LAYOUT_KEY) ?? serverLayout;
   if (!saved || !Array.isArray(saved.cells)) return 0;
   // §9: the class goes on BEFORE setSplit, or a restored 4-up is laid out
   // twice — once against a 272px sidebar and again against 48.
@@ -1270,6 +1287,9 @@ function restoreLayout(alive) {
    /api/tabs answer does, and the spec harness drives it without a server. */
 export function applyTabs(data) {
   tabList = Array.isArray(data.tabs) ? data.tabs : [];
+  serverKeeps = data.restore === true;
+  serverRestoring = data.restoring === true;
+  if (data.layout && typeof data.layout === "object") serverLayout = data.layout;
   const alive = new Set(tabList.map((t) => t.tab));
   for (const entry of tabList) tabEntry(entry.tab);
 
