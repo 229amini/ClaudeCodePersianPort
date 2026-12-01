@@ -60,8 +60,8 @@ COOKIE_NAME = "pcg_token"
 # version number are per-edition; everything below this line is not. PCG_UI
 # exists so a test that boots the server can pick an edition without a flag.
 EDITIONS = {
-    "web":      ("static",          "کلاد فارسی",            "1.15.2"),
-    "terminal": ("static-terminal", "کلاد فارسی — ترمینال",  "0.15.2"),
+    "web":      ("static",          "کلاد فارسی",            "1.15.3"),
+    "terminal": ("static-terminal", "کلاد فارسی — ترمینال",  "0.15.3"),
 }
 
 HERE = Path(__file__).resolve().parent
