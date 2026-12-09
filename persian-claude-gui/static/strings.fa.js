@@ -312,6 +312,13 @@ window.FA = {
   markForkBefore: "گفتگوی تازه از پیش از این پیام، با همین متن در جای نوشتن",
   forkDone: "گفتگوی تازه از همان نقطه — گفتگوی قبلی دست نخورده ماند",
   forkFailed: "ساختن گفتگوی تازه از اینجا نشد",
+  // /rewind (composer.js, chrome.js rewindTo).
+  rewindTitle: "برگشتن به پیش از کدام پیام؟",
+  rewindEmpty: "هنوز پیامی در این گفتگو نیست که بشود به پیش از آن برگشت.",
+  rewindBusy: "تا این نوبت تمام نشده نمی‌شود برگشت. صبر کنید یا اول آن را متوقف کنید.",
+  rewindDone: "گفتگو به پیش از آن پیام برگشت و متنش در جای نوشتن است. فایل‌های تغییرکرده همان‌طور ماندند.",
+  rewindFailed: "برگشتن به آن پیام نشد.",
+  rewindImageOnly: "(فقط تصویر)",
   focusSteps: "{n} مرحله",
   focusOn: "نمای متمرکز روشن شد: مراحل کار هر نوبت پشت یک سطر رفت. همین دستور یا Ctrl+Alt+F برش می‌گرداند.",
   focusOff: "نمای متمرکز خاموش شد: همهٔ مراحل کار دوباره دیده می‌شوند.",
@@ -556,6 +563,7 @@ window.FA = {
   /* /branch — a copy of this conversation in a new tab; the original is left
      exactly as it was, which is the whole point of saying so out loud. */
   cmdBranchDesc: "ادامهٔ یک کپی از این گفتگو در گفتگوی تازه",
+  cmdRewindDesc: "برگشتن همین گفتگو به پیش از یکی از پیام‌هایتان؛ فایل‌ها برنمی‌گردند",
   cmdBranchDone: "شاخهٔ جدید: کپی این گفتگو باز شد؛ گفتگوی اصلی سر جای خودش است",
   cmdBranchFailed: "شاخه‌زدن از این گفتگو ممکن نشد",
 

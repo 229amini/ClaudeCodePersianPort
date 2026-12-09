@@ -12,7 +12,7 @@ import { openPlus, openUsage, openPalette, paletteGroups } from "./bar.js";
    evaluation time. `/branch` needs the one tab-switch path the sidebar already
    uses — a second one would send into a conversation the server thinks is
    parked (app.js switchTab). */
-import { switchToTab, splitView, openHere } from "./chrome.js";
+import { switchToTab, splitView, openHere, rewindTo } from "./chrome.js";
 import { toggleFocus } from "./focus.js";
 import { openLogin } from "./login.js";
 
@@ -498,6 +498,7 @@ export function makeComposer(root, cell) {
      ours: the window's implementation is the one that will run. */
   const LOCAL_COMMANDS = [
     { name: "export", description: FA.cmdExportDesc },
+    { name: "rewind", description: FA.cmdRewindDesc },
     { name: "branch", description: FA.cmdBranchDesc },
     { name: "split", description: FA.cmdSplitDesc },
     { name: "focus", description: FA.cmdFocusDesc },
@@ -997,6 +998,34 @@ export function makeComposer(root, cell) {
     return true;
   }
 
+  /* /rewind — the TUI's: pick one of your messages and the conversation goes
+     back to just before it, in place, with its words back in the prompt. -p
+     refuses the command as text; the server drives the control subtype
+     (server.py rewind_session) and chrome.js rewindTo draws the column again.
+     Files are not put back: rewind_files is gated off on this build. The list
+     is the messages this column has drawn, newest first (the TUI's order); a
+     turn in flight cannot be cut, so that is said instead. */
+  function previewOf(msg) {
+    const copy = msg.cloneNode(true);
+    copy.querySelectorAll(".msg-acts, button").forEach((n) => n.remove());
+    const text = (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+    return text.length > 90 ? text.slice(0, 90) + "…" : text;
+  }
+
+  function rewindPicker() {
+    if (state.outstanding?.size) { note(FA.rewindBusy); return true; }
+    const items = [...(log?.querySelectorAll(".msg.user[data-uuid]:not(.side)") ?? [])].reverse()
+      .map((msg) => ({ key: msg.dataset.uuid, title: previewOf(msg) || FA.rewindImageOnly }));
+    if (!items.length) { note(FA.rewindEmpty); return true; }
+    const anchor = $("bar-slash-btn") ?? input;
+    openPalette(anchor, {
+      title: FA.rewindTitle, placeholder: FA.barPaletteFilter,
+      groups: [{ title: FA.rewindTitle, items }],
+      onPick: (item) => item?.key && rewindTo(cell.tab, item.key),
+    });
+    return true;
+  }
+
   function forkSession() {
     api("/api/session/fork", { tab: cell.tab })
       .then(async (data) => {
@@ -1070,6 +1099,7 @@ export function makeComposer(root, cell) {
     // The style list before the first message, which one is fixed after it.
     "output-style": () => cell.controls.openStyleMenu(),
     export: exportTranscript,
+    rewind: rewindPicker,
     branch: forkSession,
     split: splitGrid,
     // Focus view (focus.js, pcg-ahh.5): the line says which way it went, since

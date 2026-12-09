@@ -1812,6 +1812,40 @@ export async function forkFrom({ el, uuid, before = false, text = "" }) {
   refreshProjects();
 }
 
+/* /rewind (commands.js): THIS conversation cut back to before one of the
+   person's messages, in place — the TUI's /rewind, where forkFrom above makes
+   a copy instead. The CLI makes the cut (server.py rewind_session); the column
+   is then drawn again from the transcript, which the server reads with the cut
+   applied, so what is on screen is exactly what a reload shows. The message's
+   words (and images) go back into the prompt. */
+export async function rewindTo(tab, uuid) {
+  const entry = tab ? openTabEntry(tab) : null;
+  if (!entry?.session_id || !uuid) return void bubble("error", FA.rewindFailed);
+  let data;
+  try {
+    data = await api("/api/session/rewind", { tab, uuid });
+  } catch (err) {
+    return void bubble("error", FA.rewindFailed);
+  }
+  // Turns came off the tail even when it stopped short: draw what is left.
+  if (data.steps) {
+    const url = historyUrl(entry.session_id, entry.cwd, entry.worktree);
+    try {
+      const history = await api(url + "&tail=1");
+      renderInto(tab, history.events, false, { url, start: history.start });
+    } catch (err) {
+      // The cut is made; the next reload draws it.
+    }
+  }
+  if (tabBridge?.active?.() !== tab) return;
+  if (!data.ok) {
+    return void bubble("error", data.reason === "turn_running" ? FA.rewindBusy : FA.rewindFailed);
+  }
+  bubble("meta", FA.rewindDone);
+  tabBridge?.cells?.().find((c) => c.tab === tab)?.composer
+    ?.restoreDraft(data.text ?? "", data.attachments ?? []);
+}
+
 function reportOpenFailure(err) {
   const message = err?.message ?? "";
   // 400 reaches here from one place only: a worktree was asked for in a folder

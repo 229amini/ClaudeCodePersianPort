@@ -116,6 +116,11 @@ window.fetch = async (url, init) => {
   if (u.startsWith("/api/open-file")) return json({ ok: true, path: "C:/khane/.claude/settings.json" });
   if (u.startsWith("/api/export")) return json({ ok: true, path: "C:/khane/goftegoo.txt" });
   if (u.startsWith("/api/session/fork")) return json({ ok: true, tab: "tab-2" });
+  if (u.startsWith("/api/session/rewind"))
+    return json({ ok: true, steps: 2, cut: "rw-uuid-1", text: "payame aval", attachments: [] });
+  if (u.startsWith("/api/session?"))
+    return json({ start: 0, events: [{ type: "user", uuid: "rw-uuid-0",
+      message: { content: [{ type: "text", text: "payame sefr" }] } }] });
   if (u.startsWith("/api/project/open")) return json({ cwd: "C:/kar/digar", tab: "tab-3" });
   if (u.startsWith("/api/project/pick")) return json({ path: "C:/kar/entekhab" });
   if (u.startsWith("/api/control"))
@@ -512,6 +517,48 @@ const metaSaid = (text) => [...log.querySelectorAll(".msg")]
   out.faRunningBadge = FA.tabsRunning.replace("{n}", "\u06f1");
   out.faWaitingBadge = FA.tabsWaiting.replace("{n}", "\u06f1");
 
+  /* --- /rewind: back to before one of your messages, in place (2026-12-09) -- */
+  const rwTab = "shell-tab-rewind";
+  applyTabs({ active: rwTab, tabs: [
+    { tab: otherTab, session_id: null, cwd: "C:/kar/proje", busy: false },
+    { tab: stTab, session_id: null, cwd: "C:/kar/digar", busy: false },
+    { tab: rwTab, session_id: "cccccccc-1111-2222-3333-444444444444", cwd: "C:/kar/proje",
+      busy: false },
+  ] });
+  applySwitch(rwTab);
+  await sleep(60);
+  await send("/rewind");
+  out.rwEmpty = metaSaid(FA.rewindEmpty);
+  const settle = (uuid) => {
+    routeEvent({ tab: rwTab, type: "command_lifecycle", command_uuid: uuid, state: "completed" });
+    routeEvent({ tab: rwTab, type: "result", subtype: "success", total_cost_usd: 0, duration_ms: 5 });
+  };
+  routeEvent({ tab: rwTab, type: "wrapper", subtype: "user_echo", uuid: "rw-uuid-1",
+               text: "payame aval" });
+  await sleep(40);
+  await send("/rewind");
+  out.rwBusy = metaSaid(FA.rewindBusy) && !picker.open;
+  settle("rw-uuid-1");
+  routeEvent({ tab: rwTab, type: "wrapper", subtype: "user_echo", uuid: "rw-uuid-2",
+               text: "payame dovvom" });
+  settle("rw-uuid-2");
+  await sleep(60);
+  mark = calls.length;
+  await send("/rewind");
+  out.rwOpen = !!picker?.open;
+  out.rwTitle = document.querySelector(".picker-title")?.textContent ?? "";
+  out.faRwTitle = FA.rewindTitle;
+  out.rwRows = [...picker.querySelectorAll(".opt-title")].map((el) => el.textContent);
+  keyAt(picker.querySelector(".opts"), "2");
+  await sleep(200);
+  out.rwBody = bodyOf("/api/session/rewind");
+  out.rwNotSent = !since("/api/message", mark);
+  out.rwRedrawn = since("/api/session?", mark)
+    && [...log.querySelectorAll(".msg.user")].map((el) => el.dataset.uuid).join() === "rw-uuid-0";
+  out.rwDone = metaSaid(FA.rewindDone);
+  out.rwDraft = input.value;
+  input.value = "";
+
   document.getElementById("probe-out").textContent = "PROBE" + JSON.stringify(out) + "ENDPROBE";
  } catch (err) {
   document.getElementById("probe-out").textContent =
@@ -630,6 +677,22 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
     check("/branch forks this session into its own tab",
           m.get("branched") is True and m.get("branchNote") is True,
           f"forked={m.get('branched')}, said={m.get('branchNote')}")
+
+    check("/rewind with nothing said yet says so, and refuses while a turn runs",
+          m.get("rwEmpty") is True and m.get("rwBusy") is True,
+          f"empty={m.get('rwEmpty')}, busy={m.get('rwBusy')}")
+
+    check("/rewind lists the person's messages newest first under its title",
+          m.get("rwOpen") is True and m.get("rwTitle") == m.get("faRwTitle")
+          and m.get("rwRows") == ["payame dovvom", "payame aval"], str(m.get("rwRows")))
+
+    check("picking one posts its uuid for this tab, sends nothing, redraws, refills the prompt",
+          (m.get("rwBody") or {}).get("uuid") == "rw-uuid-1"
+          and (m.get("rwBody") or {}).get("tab") == "shell-tab-rewind"
+          and m.get("rwNotSent") is True and m.get("rwRedrawn") is True
+          and m.get("rwDone") is True and m.get("rwDraft") == "payame aval",
+          f"body={m.get('rwBody')}, redrawn={m.get('rwRedrawn')}, said={m.get('rwDone')}, "
+          f"draft={m.get('rwDraft')!r}")
 
     check("/btw sends side_question, with the question as its param",
           m.get("btwSubtype") == "side_question"

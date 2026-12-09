@@ -33,7 +33,7 @@
 import { api, remote } from "./api.js";
 import { pathEl } from "./bidi.js";
 import { bubble, label, glyph, state, postureText } from "./render.js";
-import { focusSessions, chooseProject, switchToTab, splitView } from "./chrome.js";
+import { focusSessions, chooseProject, switchToTab, splitView, rewindTo } from "./chrome.js";
 import { effortLabel, styleLabel } from "./controls.js";
 import { unfoldAgents } from "./agents.js";
 import { toggleFocus } from "./focus.js";
@@ -214,6 +214,33 @@ function branch(arg, cell) {
   return true;
 }
 
+/* --- /rewind ----------------------------------------------------------------
+
+   The TUI's /rewind: pick one of your messages and the conversation goes back
+   to just before it, in place, with its words back in the prompt. -p refuses
+   the command as text; the server drives the control subtype
+   (server.py rewind_session) and chrome.js draws the column again. Files are
+   not put back: rewind_files is gated off on this build.
+
+   The list is the person's messages this column has drawn, newest first (the
+   TUI's order). A turn in flight cannot be cut — the CLI says turn_running —
+   so that is said here instead of opening a list that would only fail. */
+function previewOf(msg) {
+  const copy = msg.cloneNode(true);
+  copy.querySelectorAll(".msg-acts, button").forEach((n) => n.remove());
+  const text = (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+  return text.length > 90 ? text.slice(0, 90) + "…" : text;
+}
+
+function rewindPicker(arg, cell) {
+  if (state.outstanding?.size) { note(FA.rewindBusy); return true; }
+  const rows = [...cell.log.querySelectorAll(".msg.user[data-uuid]:not(.side)")].reverse()
+    .map((msg) => ({ key: msg.dataset.uuid, title: previewOf(msg) || FA.rewindImageOnly }));
+  if (!rows.length) { note(FA.rewindEmpty); return true; }
+  return cell.controls.openPicker("rewind", FA.rewindTitle, rows,
+                                  (row) => row?.key && rewindTo(cell.tab, row.key));
+}
+
 /* --- /btw ------------------------------------------------------------------
 
    `side_question` (§5.4): routed, answered out of band, and it COSTS A TURN.
@@ -338,7 +365,7 @@ const COMPOSER_VERBS = ["bash", "model", "effort", "output-style",
    first, then what it opens on the machine, then the settings. Object key
    order would work and would also silently reorder the help the next time
    someone alphabetised a table. */
-const HELP_ORDER = ["help", "resume", "status", "copy", "export", "branch",
+const HELP_ORDER = ["help", "resume", "status", "copy", "export", "rewind", "branch",
                     "btw", "bash", "tasks", "focus", "split", "cd", "add-dir", "memory",
                     "config", "hooks", "keybindings", "model", "effort",
                     "output-style", "permissions", "clear", "login", "logout"];
@@ -388,6 +415,7 @@ export const WINDOW_COMMANDS = {
   export: exportTranscript,
   cd: changeFolder,
   "add-dir": changeFolder,
+  rewind: rewindPicker,
   branch,
   btw: sideQuestion,
   config: (arg, cell) => openFile("settings", cell),

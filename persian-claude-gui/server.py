@@ -1118,6 +1118,20 @@ class Hub:
             self._sticky.pop(tab, None)
         self.publish({"type": "wrapper", "subtype": "reset", "tab": tab})
 
+    def cut(self, tab: str | None, user_uuid: str) -> None:
+        """After /rewind: forget this tab's replay from the message `user_uuid`
+        on (its user_echo, or a CLI `user` event), so a reconnecting window
+        does not draw the removed turns again. Whole-state setters stay: they
+        are kept apart in _sticky only once the bucket has dropped them."""
+        with self._lock:
+            bucket = self._history.get(tab) or []
+            at = next((i for i, e in enumerate(bucket) if e.get("uuid") == user_uuid
+                       and (e.get("type") == "user" or e.get("subtype") == "user_echo")),
+                      None)
+            if at is not None:
+                bucket[at:] = [e for e in bucket[at:] if e.get("type") == "wrapper"
+                               and e.get("subtype") in STICKY_SUBTYPES]
+
     def drop(self, tab: str) -> None:
         """Forget a closed tab entirely: nothing of it replays again, and
         nothing it publishes from here on is kept either."""
@@ -1791,6 +1805,98 @@ def chain_entry(transcript: Path, entry_uuid: str) -> dict | None:
     return None
 
 
+def spill_images(entry: dict | None) -> list[str]:
+    """A transcript message's image blocks, saved as paste files, so a message
+    handed back to the prompt (a fork from before it, /rewind) keeps its
+    images. Text alone read as the whole message and was sent again without
+    them (2026-10-18)."""
+    content = ((entry or {}).get("message") or {}).get("content")
+    images: list[str] = []
+    for part in content if isinstance(content, list) else []:
+        if not isinstance(part, dict) or part.get("type") != "image":
+            continue
+        src = part.get("source") or {}
+        if src.get("type") == "base64":
+            saved = save_pasted_file(src.get("media_type", ""), src.get("data", ""))
+            if saved:
+                images.append(saved)
+    return images
+
+
+# A turn that has just settled still answers rewind_conversation with
+# `turn_running` for a moment (its Stop hooks); measured right after `result`.
+REWIND_BUSY_WAIT = 8.0
+REWIND_WRITE_WAIT = 5.0
+
+
+def _rewind_written(transcript: Path, cut: str) -> bool:
+    """Has the CLI appended the rewound `last-prompt` marker for `cut` yet?
+    The tail only: the marker is the newest thing in the file."""
+    try:
+        with transcript.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, handle.tell() - 256 * 1024))
+            tail = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return True   # nothing to wait for
+    return any(cut in line and "cutUuid" in line and "last-prompt" in line
+               for line in tail.splitlines())
+
+
+def rewind_session(session: "ClaudeSession", target: str) -> dict:
+    """Cut the live conversation back to before the person's message `target`.
+
+    rewind_conversation takes the conversation's LAST message only: any other
+    answers `stale_target` (measured 2026-12-09, CLI 2.1.340, wiki
+    cli-stream-json-findings.md §5.6). So this walks back from the newest of the
+    person's messages to `target`, one call each. A message the CLI does not
+    count as one (a task notice drawn as a turn) answers stale_target too and
+    is stepped over; on `target` itself that is a failure.
+
+    `steps` > 0 with ok false is a rewind that stopped short: the window still
+    has to redraw, because turns did come off the tail."""
+    sid, cwd = session.session_id, session.history_cwd
+    events = read_session(cwd, sid) if sid and cwd is not None else []
+    starts = [e["uuid"] for e in events if _turn_start(e) and isinstance(e.get("uuid"), str)]
+    if target not in starts:
+        return {"ok": False, "error": "no such message"}
+    transcript = transcript_path(cwd, sid)
+    entry = chain_entry(transcript, target) if transcript else None
+    steps, cut, reason, text = 0, None, None, None
+    for message in reversed(starts[starts.index(target):]):
+        deadline = time.monotonic() + REWIND_BUSY_WAIT
+        while True:
+            try:
+                reply = session.control("rewind_conversation", target_message_uuid=message)
+            except RuntimeError:
+                reply = {"subtype": "error", "error": "not running"}
+            answer = reply.get("response") or {}
+            reason = answer.get("reason") or reply.get("error") or answer.get("error")
+            if reason == "turn_running" and time.monotonic() < deadline:
+                time.sleep(0.5)
+                continue
+            break
+        if answer.get("rewound"):
+            steps, cut, reason = steps + 1, message, None
+            text = answer.get("prefillText")
+            continue
+        if message != target and reason == "stale_target":
+            continue
+        break
+    # The CLI answers before its transcript writer has appended the marker
+    # (measured: a history read right after the reply still had every turn), and
+    # the window redraws from the transcript as soon as this returns.
+    if cut and transcript:
+        end = time.monotonic() + REWIND_WRITE_WAIT
+        while time.monotonic() < end and not _rewind_written(transcript, cut):
+            time.sleep(0.1)
+    done = cut == target
+    return {"ok": done, "steps": steps, "cut": cut,
+            "reason": None if done else (reason or "failed"),
+            "text": text if done else None,
+            "attachments": spill_images(entry) if done else []}
+
+
 def _marks_of(event: dict) -> dict:
     """The record's own id and time, for the window's message marks (pins and
     «۹ دقیقهٔ پیش», pcg-8ip). The SAME uuid the live stream carries for the
@@ -1892,11 +1998,30 @@ def read_session(cwd: Path, session_id: str, said: int = 0) -> list[dict]:
 
     events: list[dict] = []
     spoken = 0
+    # Where each record would sit in `events`, for a rewind (below). Kept for
+    # records that draw nothing too, so a cut at one of those still lands.
+    position: dict[str, int] = {}
     with transcript.open("r", encoding="utf-8", errors="replace") as handle:
         for line in handle:
             try:
                 event = json.loads(line)
             except json.JSONDecodeError:
+                continue
+            if isinstance(event.get("uuid"), str):
+                position.setdefault(event["uuid"], len(events))
+            if event.get("type") == "last-prompt" and event.get("rewound"):
+                # /rewind (rewind_conversation) leaves the rows it removed in
+                # the file and appends this marker naming the first one,
+                # `cutUuid`; the next message hangs off the row before it
+                # (measured 2026-12-09, CLI 2.1.340). A rewind only ever takes
+                # the conversation's tail, so in file order the cut is a
+                # truncation. Without it a reload drew the removed turns again.
+                # (A `said` preview that stops before the marker still shows
+                # the removed turns: it reads the head of the file only.)
+                at = position.get(event.get("cutUuid") or "")
+                if at is not None:
+                    del events[at:]
+                    spoken = sum(1 for e in events if _says_something(e))
                 continue
             if event.get("isMeta"):
                 # The CLI's own UI never shows these, and a skill load injects
@@ -6796,21 +6921,30 @@ class Handler(BaseHTTPRequestHandler):
             # the message's images: the transcript holds their bytes, spilled
             # to files here exactly like a paste. Text alone read as the whole
             # message and was sent again without them (2026-10-18).
-            images: list[str] = []
-            if at and body.get("before"):
-                content = (entry.get("message") or {}).get("content")
-                for part in content if isinstance(content, list) else []:
-                    if not isinstance(part, dict) or part.get("type") != "image":
-                        continue
-                    src = part.get("source") or {}
-                    if src.get("type") == "base64":
-                        saved = save_pasted_file(src.get("media_type", ""),
-                                                 src.get("data", ""))
-                        if saved:
-                            images.append(saved)
+            images = spill_images(entry) if at and body.get("before") else []
             self._send_json(HTTPStatus.OK, {"ok": True, "tab": new_tab,
                                             "forked_from": source, "at": fork_at,
                                             "attachments": images})
+        elif parsed.path == "/api/session/rewind":
+            # /rewind: cut THIS conversation back to before one of the person's
+            # messages, in place, the way the TUI's /rewind does. -p refuses
+            # the command as text («/rewind isn't available in this
+            # environment»); the control subtype does the work.
+            session = self._target(tab)
+            if session is None:
+                return
+            target = (body.get("uuid") or "").strip()
+            if not MARK_ID_RE.match(target):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad uuid"})
+                return
+            result = rewind_session(session, target)
+            if result.get("error") == "no such message":
+                self._send_json(HTTPStatus.NOT_FOUND, result)
+                return
+            if result.get("steps"):
+                # Even a rewind that stopped short took turns off the tail.
+                session.hub.hub.cut(session.hub.tab, result["cut"])
+            self._send_json(HTTPStatus.OK, result)
         elif parsed.path == "/api/session/delete":
             session_id = (body.get("session_id") or "").strip()
             if not session_id:

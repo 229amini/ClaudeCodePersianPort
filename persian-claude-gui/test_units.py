@@ -956,6 +956,85 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         server.PROJECTS_DIR = old_projects_dir
 
+print("/rewind: the replay honours the cut, the walk goes back one message at a time (2026-12-09)")
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    cwd = root / "proj6"
+    cwd.mkdir()
+    old_projects_dir = server.PROJECTS_DIR
+    server.PROJECTS_DIR = root / "projects"
+    folder = server.PROJECTS_DIR / str(cwd).replace(":", "-").replace("\\", "-").replace("/", "-")
+    folder.mkdir(parents=True)
+
+    def rec(kind, uid, parent, text=None, **extra):
+        out = {"type": kind, "uuid": uid, "parentUuid": parent, **extra}
+        if text is not None:
+            out["message"] = {"role": kind, "content": [{"type": "text", "text": text}]}
+        return out
+
+    # The shape CLI 2.1.340 wrote: the removed rows stay, a rewound last-prompt
+    # names the first of them, the next message hangs off the row before it.
+    rewound = [
+        rec("user", "u-1", None, "APPLE?"), rec("assistant", "a-1", "u-1", "APPLE"),
+        rec("system", "s-1", "a-1"),
+        rec("user", "u-2", "s-1", "BANANA?"), rec("attachment", "x-2", "u-2", attachment={}),
+        rec("assistant", "a-2", "x-2", "BANANA"),
+        rec("user", "u-3", "a-2", "CHERRY?"), rec("assistant", "a-3", "u-3", "CHERRY"),
+        {"type": "last-prompt", "rewound": True, "cutUuid": "u-3", "leafUuid": "a-2"},
+        {"type": "last-prompt", "rewound": True, "cutUuid": "u-2", "leafUuid": "a-1"},
+        rec("user", "u-4", "s-1", "LIST?"), rec("assistant", "a-4", "u-4", "APPLE"),
+    ]
+    (folder / "s6.jsonl").write_text("\n".join(map(_line, rewound)) + "\n", encoding="utf-8")
+
+    class FakeCli:
+        """rewind_conversation as measured: the LAST message the CLI counts,
+        or stale_target. `t-1` is drawn as a turn but not counted."""
+        def __init__(self, counted, busy=0):
+            self.counted, self.busy, self.calls = list(counted), busy, []
+            self.session_id, self.history_cwd = "s6", cwd
+
+        def control(self, subtype, **params):
+            target = params["target_message_uuid"]
+            self.calls.append(target)
+            if self.busy:
+                self.busy -= 1
+                return {"subtype": "success", "response": {"rewound": False, "reason": "turn_running"}}
+            if self.counted and self.counted[-1] == target:
+                self.counted.pop()
+                return {"subtype": "success", "response": {"rewound": True, "prefillText": target + " words"}}
+            return {"subtype": "success", "response": {"rewound": False, "reason": "stale_target"}}
+
+    try:
+        texts = [e["message"]["content"][0]["text"] for e in server.read_session(cwd, "s6")]
+        check("a replay leaves out what a rewind removed and keeps what came after it",
+              texts == ["APPLE?", "APPLE", "LIST?", "APPLE"])
+        live = [rec("user", "u-1", None, "one"), rec("assistant", "a-1", "u-1", "1"),
+                rec("user", "u-2", "a-1", "two"), rec("assistant", "a-2", "u-2", "2"),
+                rec("user", "t-1", "a-2", "<task-notification>done</task-notification>"),
+                rec("user", "u-3", "t-1", "three"), rec("assistant", "a-3", "u-3", "3")]
+        (folder / "s6.jsonl").write_text("\n".join(map(_line, live)) + "\n", encoding="utf-8")
+        # FakeCli writes no marker, so the wait for one would run out each time.
+        server.REWIND_WRITE_WAIT = 0.2
+        cli = FakeCli(["u-1", "u-2", "u-3"], busy=1)
+        got = server.rewind_session(cli, "u-2")
+        check("rewind walks back newest first, steps over a turn the CLI does not count, waits out turn_running",
+              got["ok"] and got["steps"] == 2 and got["cut"] == "u-2" and got["text"] == "u-2 words"
+              and cli.calls == ["u-3", "u-3", "t-1", "u-2"] and cli.counted == ["u-1"])
+        cli = FakeCli(["u-1", "u-3"])   # the CLI does not count u-2 at all
+        got = server.rewind_session(cli, "u-2")
+        check("a target the CLI refuses is a failure that still reports the steps it made",
+              not got["ok"] and got["steps"] == 1 and got["cut"] == "u-3"
+              and got["reason"] == "stale_target" and got["text"] is None)
+        check("a uuid that is not one of the person's messages is refused before any control request",
+              server.rewind_session(FakeCli([]), "a-1").get("error") == "no such message")
+        marked = Path(tmp) / "marked.jsonl"
+        marked.write_text(_line(rewound[8]) + "\n", encoding="utf-8")
+        check("the marker wait sees a written cut and not another one",
+              server._rewind_written(marked, "u-3") and not server._rewind_written(marked, "u-2"))
+    finally:
+        server.PROJECTS_DIR = old_projects_dir
+        server.REWIND_WRITE_WAIT = 5.0
+
 print("read_agent_events: after/next offset behaviour")
 with tempfile.TemporaryDirectory() as tmp:
     agent_file = Path(tmp) / "agent-f00d.jsonl"
@@ -1386,6 +1465,22 @@ check("a sticky event still in the bucket is not sent twice",
       and fresh[0].get("subtype") == "init_info")
 check("reset forgets the sticky state with the bucket",
       [e.get("subtype") for e in after_reset] == ["reset"])
+
+print("Hub.cut: a rewound tab replays nothing from the cut on, state kept")
+cutting = server.Hub()
+cut_tab = server.TabHub(cutting, "c")
+other_tab = server.TabHub(cutting, "o")
+cut_tab.publish({"type": "wrapper", "subtype": "user_echo", "uuid": "u-1", "text": "one"})
+cut_tab.publish({"type": "assistant", "n": 1})
+cut_tab.publish({"type": "wrapper", "subtype": "user_echo", "uuid": "u-2", "text": "two"})
+cut_tab.publish({"type": "assistant", "n": 2})
+cut_tab.publish({"type": "wrapper", "subtype": "usage", "usage": {}})
+other_tab.publish({"type": "wrapper", "subtype": "user_echo", "uuid": "u-2", "text": "elsewhere"})
+cutting.cut("c", "u-2")
+after_cut = _drain(cutting.subscribe())
+check("the cut message and what followed it are gone; earlier turns, state and other tabs stay",
+      [(e["tab"], e.get("uuid") or e.get("n") or e.get("subtype")) for e in after_cut]
+      == [("c", "u-1"), ("c", 1), ("c", "usage"), ("o", "u-2")])
 
 print("Hub.drop(tab): a closed tab replays nothing, ever")
 closing = server.Hub()

@@ -63,6 +63,8 @@ window.fetch = async (url, init) => {
   if (u.startsWith("/api/tabs")) return json({ tabs: [{ tab: "t1", cwd: "C:/kar" }], active: "t1" });
   if (u.startsWith("/api/projects")) return json({ projects: [] });
   if (u.startsWith("/api/agents")) return json({ agents: [] });
+  if (u.startsWith("/api/session/rewind"))
+    return json({ ok: true, steps: 1, cut: body.uuid, text: "سلام", attachments: [] });
   if (u.startsWith("/api/session")) return json({ events: [] });
   if (u.startsWith("/api/effort")) return json({ ok: true, effort: body.level });
   if (u.startsWith("/api/attach/pick")) return json({ paths: [] });
@@ -399,6 +401,32 @@ const NOW = Date.now();
   ev({ type: "result", subtype: "success", usage: {}, result: "ok" });
   await sleep(30);
 
+  // /rewind, web edition (the terminal edition's dialog is test_shell's): the
+  // palette lists what the person said, a pick posts THIS tab's cut, the column
+  // is drawn again from the transcript and the words come back to the box.
+  out.rwWeb = !document.querySelector(".picker");
+  if (out.rwWeb) {
+    applyTabs({ tabs: [{ tab: "t1", cwd: "C:/kar", session_id: "s1" }], active: "t1" });
+    await sleep(40);
+    const box = q(".input");
+    box.value = "/rewind";
+    q(".composer")?.requestSubmit(); await sleep(60);
+    out.rwTitles = [...(pop()?.querySelectorAll(".bar-row .bar-row-title") ?? [])]
+      .map((t) => t.textContent).join("|");
+    out.rwHead = pop()?.querySelector(".bar-group")?.textContent ?? "";
+    mark = calls.length;
+    pop()?.querySelector(".bar-row")?.click(); await sleep(150);
+    const posted = since(mark).find((c) => c.url === "/api/session/rewind");
+    out.rwPost = posted ? posted.body.tab + ":" + posted.body.uuid : "none";
+    out.rwSent = since(mark).some((c) => c.url === "/api/message");
+    out.rwRedraw = since(mark).some((c) => c.url === "/api/session")
+      && !cell()?.querySelector(".msg.user");
+    out.rwSaid = [...(cell()?.querySelectorAll(".msg.meta") ?? [])]
+      .some((m) => m.textContent.includes(FA.rewindDone));
+    out.rwBox = box.value;
+    box.value = "";
+  }
+
   // The prompt-cache clock: a reply that wrote the 1h cache now leaves 60
   // minutes; before any reply the chip is not drawn.
   const cache = q(".bar-cache");
@@ -595,6 +623,14 @@ def checks(m: dict, fa_limits: tuple[str, ...]) -> list[tuple[str, bool, str]]:
     check("the filter narrows to the Persian name; Enter runs it as its command",
           m.get("filtered") == "فشرده کردن گفتگو" and m.get("ran") == "/compact" and m.get("paletteClosed"),
           f"«{m.get('filtered')}» / sent {m.get('ran')!r} / closed {m.get('paletteClosed')}")
+    if m.get("rwWeb"):
+        check("/rewind lists what the person said; a pick posts this tab's cut, sends nothing,"
+              " redraws and refills the box",
+              m.get("rwTitles") == "سلام" and m.get("rwPost") == "t1:u-first"
+              and m.get("rwSent") is False and m.get("rwRedraw") is True
+              and m.get("rwSaid") is True and m.get("rwBox") == "سلام",
+              f"«{m.get('rwTitles')}» / {m.get('rwPost')} / sent {m.get('rwSent')} / "
+              f"redraw {m.get('rwRedraw')} / said {m.get('rwSaid')} / box {m.get('rwBox')!r}")
     check("the cache clock is hidden until a reply, then reads the 1h write's minutes",
           m.get("cacheBefore") is True and m.get("cacheLabel") == m.get("wantCache"),
           f"before hidden {m.get('cacheBefore')} / «{m.get('cacheLabel')}»")

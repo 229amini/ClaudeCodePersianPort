@@ -122,7 +122,7 @@ const LIFECYCLE_VERBS = {
 /* The window-local verbs the «/» palette offers whether or not the CLI's own
    list carries them (bar.js paletteGroups gives them their Persian names). */
 const WINDOW_VERBS = ["clear", "model", "effort", "output-style", "permissions", "export",
-                      "branch", "resume", "memory", "hooks", "status", "help",
+                      "rewind", "branch", "resume", "memory", "hooks", "status", "help",
                       "login", "logout", "btw"];
 /* The ones of those that wait for an argument rather than run at once. */
 const WINDOW_ARG_VERBS = new Set(["btw"]);
