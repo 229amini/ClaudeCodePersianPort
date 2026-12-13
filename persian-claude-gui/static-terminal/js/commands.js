@@ -38,6 +38,7 @@ import { effortLabel, styleLabel } from "./controls.js";
 import { unfoldAgents } from "./agents.js";
 import { toggleFocus } from "./focus.js";
 import { openLogin } from "./login.js";
+import { pickServerFolder } from "./folders.js";
 
 const FA = window.STRINGS;
 
@@ -185,14 +186,47 @@ function resumeList() {
   return true;
 }
 
-/* --- /cd, /add-dir ---------------------------------------------------------
+/* --- /cd ---------------------------------------------------------------------
 
-   One conversation has exactly one cwd (server.py spawns the CLI in it), so
-   both names mean the same thing here: open the folder, which spawns a tab
-   the way the sidebar's own folder button does. With no argument the native
-   picker asks. */
+   One conversation has exactly one cwd (server.py spawns the CLI in it): open
+   the folder, which spawns a tab the way the sidebar's own folder button does.
+   With no argument the native picker asks. */
 function changeFolder(arg) {
   chooseProject(arg);
+  return true;
+}
+
+/* --- /add-dir -----------------------------------------------------------------
+
+   The TUI's /add-dir: one more folder THIS conversation's file tools may use.
+   The server relaunches the same conversation with --add-dir (server.py
+   ClaudeSession.add_dir) and puts the model, effort and posture back. Not
+   while a turn runs — the relaunch would end it. With no argument the picker
+   asks. */
+async function addDir(arg, cell) {
+  let folder = (arg ?? "").trim().replace(/^"(.*)"$/, "$1");
+  if (!folder) {
+    try {
+      folder = remote ? (await pickServerFolder())?.path
+                      : (await api("/api/project/pick", {})).path;
+    } catch {
+      bubble("error", FA.sendFailed);
+      return;
+    }
+    if (!folder) return;
+  }
+  try {
+    const data = await api("/api/add-dir", { tab: cell.tab, path: folder });
+    notePath(data.already ? FA.addDirAlready : FA.addDirDone, data.path);
+  } catch (err) {
+    const status = String(err?.message ?? "");
+    bubble("error", status.endsWith("409") ? FA.addDirBusy
+                  : status.endsWith("400") ? FA.addDirBad : FA.addDirFailed);
+  }
+}
+
+function addDirVerb(arg, cell) {
+  addDir(arg, cell);
   return true;
 }
 
@@ -414,7 +448,7 @@ export const WINDOW_COMMANDS = {
   copy: copyLast,
   export: exportTranscript,
   cd: changeFolder,
-  "add-dir": changeFolder,
+  "add-dir": addDirVerb,
   rewind: rewindPicker,
   branch,
   btw: sideQuestion,

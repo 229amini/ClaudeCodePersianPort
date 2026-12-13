@@ -2784,6 +2784,12 @@ check("fork still wins over resume, worktree or not",
       and server.spawn_args(resume_id="a", fork_id="b").count("--resume") == 1)
 check("every spawn still carries the base args",
       server.spawn_args(worktree="x")[:len(server.CLAUDE_ARGS)] == server.CLAUDE_ARGS)
+# /add-dir: one --add-dir per folder (the option is variadic), kept on resume.
+_added = server.spawn_args(resume_id="s", add_dirs=["C:/a b", "D:/c"])
+check("/add-dir folders ride on the spawn, one flag each, with the resume",
+      _added[len(server.CLAUDE_ARGS):] == ["--add-dir", "C:/a b", "--add-dir", "D:/c",
+                                           "--resume", "s"])
+check("no /add-dir, no flag", "--add-dir" not in server.spawn_args(resume_id="s"))
 # pcg-ahh.4: a fork from a message is the CLI's own cut, measured free on 2.1.289.
 check("a fork from a message cuts the copy with --resume-session-at",
       server.spawn_args(fork_id="s", fork_at="m-1", worktree="w")[-7:]

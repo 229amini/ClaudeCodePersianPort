@@ -566,6 +566,12 @@ window.FA = {
   cmdRewindDesc: "برگشتن همین گفتگو به پیش از یکی از پیام‌هایتان؛ فایل‌ها برنمی‌گردند",
   cmdBranchDone: "شاخهٔ جدید: کپی این گفتگو باز شد؛ گفتگوی اصلی سر جای خودش است",
   cmdBranchFailed: "شاخه‌زدن از این گفتگو ممکن نشد",
+  cmdAddDirDesc: "اجازهٔ کار با پوشه‌ای دیگر در همین گفتگو",
+  addDirDone: "این گفتگو حالا به این پوشه هم دسترسی دارد:",
+  addDirAlready: "این گفتگو همین حالا هم به این پوشه دسترسی دارد:",
+  addDirBusy: "صبر کنید پاسخ فعلی تمام شود، بعد دوباره پوشه را اضافه کنید",
+  addDirBad: "این مسیر پوشه نیست یا پیدا نشد",
+  addDirFailed: "افزودن پوشه ممکن نشد",
 
   /* The split (MA4): how many conversations are on screen at once. The numbers
      are the whole vocabulary — «۱ / ۲ / ۴» — so the refusal names them rather

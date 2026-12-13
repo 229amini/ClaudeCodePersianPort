@@ -123,6 +123,8 @@ window.fetch = async (url, init) => {
       message: { content: [{ type: "text", text: "payame sefr" }] } }] });
   if (u.startsWith("/api/project/open")) return json({ cwd: "C:/kar/digar", tab: "tab-3" });
   if (u.startsWith("/api/project/pick")) return json({ path: "C:/kar/entekhab" });
+  if (u.startsWith("/api/add-dir"))
+    return json({ ok: true, path: "C:/kar/sevvom va chaharom", dirs: ["C:/kar/sevvom va chaharom"] });
   if (u.startsWith("/api/control"))
     return json({ ok: true, response: { response: "PASOKHE JANEBI", synthetic: true } });
   return json({ ok: true });
@@ -271,9 +273,10 @@ const metaSaid = (text) => [...log.querySelectorAll(".msg")]
   await send("/cd C:/kar/digar");
   out.cdPath = bodyOf("/api/project/open")?.path ?? "";
   let mark = calls.length;
-  await send("/add-dir C:/kar/sevvom");
-  out.addDirPath = bodyOf("/api/project/open")?.path ?? "";
-  out.addDirRoute = since("/api/project/open", mark);
+  await send("/add-dir C:/kar/sevvom va chaharom");
+  out.addDirPath = bodyOf("/api/add-dir")?.path ?? "";
+  out.addDirNoTab = !since("/api/project/open", mark);
+  out.addDirSaid = metaSaid(FA.addDirDone);
 
   await send("/branch");
   out.branched = called("/api/session/fork");
@@ -670,9 +673,11 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
     check("/cd opens the folder it was given",
           m.get("cdPath") == "C:/kar/digar", m.get("cdPath", "") or "no call")
 
-    check("/add-dir is the same command (one cwd per conversation)",
-          m.get("addDirPath") == "C:/kar/sevvom" and m.get("addDirRoute") is True,
-          m.get("addDirPath", "") or "no call")
+    check("/add-dir grants this conversation the folder, spaces kept, no new tab",
+          m.get("addDirPath") == "C:/kar/sevvom va chaharom"
+          and m.get("addDirNoTab") is True and m.get("addDirSaid") is True,
+          f"path={m.get('addDirPath', '') or 'no call'}, "
+          f"noTab={m.get('addDirNoTab')}, said={m.get('addDirSaid')}")
 
     check("/branch forks this session into its own tab",
           m.get("branched") is True and m.get("branchNote") is True,

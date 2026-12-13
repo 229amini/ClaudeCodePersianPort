@@ -151,7 +151,7 @@ CLAUDE_ARGS = [
 
 def spawn_args(resume_id: str | None = None, fork_id: str | None = None,
                worktree: str | None = None, fork_at: str | None = None,
-               chrome: bool = False) -> list[str]:
+               chrome: bool = False, add_dirs: list[str] | tuple = ()) -> list[str]:
     """The CLI argv for one process, minus the binary itself.
 
     Lifted out of ClaudeSession.start() so the flag combinations can be
@@ -165,10 +165,18 @@ def spawn_args(resume_id: str | None = None, fork_id: str | None = None,
     extension only when the flag is on argv (measured 2026-10-22, CLI
     2.1.301: 22 mcp__claude-in-chrome__* tools in system/init with the flag,
     none without). See chrome_default_enabled().
+
+    `--add-dir` is /add-dir (ClaudeSession.add_dir). One flag per folder: the
+    option is variadic and would swallow a following bare word. Launch-only on
+    purpose -- the CLI's own mid-session add says "the file tools still refuse
+    it: they count only the folders that this session was launched with"
+    (2.1.340 bundle).
     """
     args = list(CLAUDE_ARGS)
     if chrome:
         args.append("--chrome")
+    for folder in add_dirs:
+        args += ["--add-dir", folder]
     if fork_id:
         args += ["--resume", fork_id, "--fork-session"]
         # Fork FROM A MESSAGE: the copy keeps the history only up
@@ -4134,6 +4142,13 @@ class ClaudeSession:
         # An account switch that found this tab mid-turn: the turn finishes on
         # the process it started on, and _sync_idle respawns it after.
         self.respawn_when_idle = False
+        # /add-dir: more folders the file tools may use, passed as --add-dir on
+        # every spawn of this conversation (a respawn keeps them). Session-only,
+        # like the TUI's "for this session": nothing is written to settings.
+        self.add_dirs: list[str] = []
+        # What an /add-dir respawn carries over (model, effort, style,
+        # posture), applied by _fetch_init_info once the new process answers.
+        self._carry: dict | None = None
 
     # ponytail: the ledger is stick-proofed at both ends -- discarding an
     # unknown uuid is free, every path that ends a PROCESS empties it outright
@@ -4216,7 +4231,8 @@ class ClaudeSession:
         self.session_id = None if fork_id else resume_id
         args = spawn_args(resume_id=resume_id, fork_id=fork_id,
                           worktree=self.worktree, fork_at=fork_at,
-                          chrome=chrome_default_enabled())
+                          chrome=chrome_default_enabled(),
+                          add_dirs=self.add_dirs)
 
         # No --settings: hooks supplied that way are ignored entirely by claude
         # 2.1.221. Approvals arrive in-band as
@@ -4298,6 +4314,65 @@ class ClaudeSession:
             except (subprocess.TimeoutExpired, OSError):
                 old.kill()
         self.start(resume_id=self.session_id if self.started else None)
+
+    def add_dir(self, folder: str) -> None:
+        """/add-dir: the same conversation on a new process launched with one
+        more --add-dir (see spawn_args for why a live add is not enough).
+
+        A respawn starts from the CLI's defaults, so what the user chose on this
+        process -- model, effort, response style, approval posture -- is read
+        first and put back once the new one answers (_apply_carry). The caller
+        refuses a busy tab: the turn in flight would die with the process."""
+        carry: dict = {}
+        if self.broker:
+            carry["posture"] = self.broker.posture
+        try:
+            reply = self.control("get_settings", timeout=10.0)
+        except RuntimeError:
+            reply = {}
+        if reply.get("subtype") == "success":
+            body = reply.get("response") or {}
+            applied = body.get("applied") or {}
+            effective = body.get("effective") or {}
+            if isinstance(applied.get("model"), str):
+                carry["model"] = applied["model"]
+            if applied.get("ultracode") is True:
+                carry["effort"] = "ultracode"
+            elif isinstance(applied.get("effort"), str):
+                carry["effort"] = applied["effort"]
+            if isinstance(effective.get("outputStyle"), str):
+                carry["style"] = effective["outputStyle"]
+        self.add_dirs.append(folder)
+        self._carry = carry
+        self.respawn()
+
+    def _apply_carry(self, generation: int) -> None:
+        """Put back what add_dir() read off the old process, then say so on
+        the same events the chips already bind to."""
+        carry, self._carry = self._carry, None
+        if not carry or generation != self._generation:
+            return
+        try:
+            model = carry.get("model")
+            if model:
+                self.control("set_model", timeout=10.0, model=model)
+                self.hub.publish({"type": "wrapper", "subtype": "model", "model": model})
+            effort = carry.get("effort")
+            if effort:
+                self.set_effort(effort)
+            self.publish_effort()
+            style = carry.get("style")
+            offered = (self.init_info or {}).get("available_output_styles") or []
+            if style and style in offered and style != (self.init_info or {}).get("output_style"):
+                self.publish_output_style(self.set_output_style(style))
+            posture = carry.get("posture")
+            if self.broker and posture in POSTURES and posture != "ask":
+                mode, auto = POSTURES[posture]
+                reply = self.control("set_permission_mode", mode=mode)
+                if reply.get("subtype") != "error":
+                    self.broker.set_posture(posture, auto)
+        except RuntimeError:
+            pass   # the new process went away; its exit says so
 
     def _read_stdout(self, proc: subprocess.Popen, generation: int) -> None:
         # try/finally, not a plain loop-then-tail: this thread is the ONLY thing
@@ -5251,6 +5326,10 @@ class ClaudeSession:
         # effective.effortLevel is NOT the level in force any more (see
         # _effort_state): publish_effort reads `applied` itself.
         self.publish_effort()
+        # Last, on this same thread: an /add-dir respawn's own choices land
+        # after the defaults above, so the chips end on what is in force.
+        if self._carry:
+            self._apply_carry(generation)
 
     # --- reasoning effort ---------------------------------------------------
     #
@@ -6577,6 +6656,36 @@ class Handler(BaseHTTPRequestHandler):
                 session.broker.set_posture(posture, auto)
             self._send_json(HTTPStatus.OK, {"ok": True, "posture": posture,
                                             "mode": mode})
+        elif parsed.path == "/api/add-dir":
+            # /add-dir: one more folder the file tools may use, in THIS
+            # conversation (ClaudeSession.add_dir). Not a new tab -- that is /cd.
+            session = self._target(tab)
+            if session is None:
+                return
+            raw = (body.get("path") or "").strip().strip('"')
+            folder = Path(raw).expanduser() if raw else None
+            if folder is None or not folder.is_absolute() or not folder.is_dir():
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "not a folder"})
+                return
+            folder = folder.resolve()
+
+            def same(a: Path, b: Path) -> bool:
+                return os.path.normcase(str(a)) == os.path.normcase(str(b))
+
+            known = [session.cwd.resolve(), *(Path(d) for d in session.add_dirs)]
+            if any(same(folder, k) for k in known):
+                self._send_json(HTTPStatus.OK, {"ok": True, "already": True,
+                                                "path": str(folder),
+                                                "dirs": session.add_dirs})
+                return
+            if session.busy or session.at_wall:
+                # The respawn would kill the turn in flight (or the wait at a
+                # usage wall); the window says to try again when it is done.
+                self._send_json(HTTPStatus.CONFLICT, {"error": "busy"})
+                return
+            session.add_dir(str(folder))
+            self._send_json(HTTPStatus.OK, {"ok": True, "path": str(folder),
+                                            "dirs": session.add_dirs})
         elif parsed.path == "/api/shell":
             # `!` bash mode. The CLI cannot run this line for us (§5.1), so the
             # wrapper runs it in the session's own folder and sends the tagged

@@ -705,6 +705,11 @@ window.FA = {
   cmdResumeHint: "با ↑↓ نشست را انتخاب کنید · Enter برای باز کردن · Esc برای بازگشت",
   cmdBranchDone: "شاخه‌ای تازه از این گفتگو باز شد؛ گفتگوی اصلی سر جای خودش است",
   cmdBranchFailed: "شاخه‌زدن از این گفتگو ممکن نشد",
+  addDirDone: "این گفتگو حالا به این پوشه هم دسترسی دارد:",
+  addDirAlready: "این گفتگو همین حالا هم به این پوشه دسترسی دارد:",
+  addDirBusy: "صبر کنید پاسخ فعلی تمام شود، بعد دوباره پوشه را اضافه کنید",
+  addDirBad: "این مسیر پوشه نیست یا پیدا نشد",
+  addDirFailed: "افزودن پوشه ممکن نشد",
   /* `/btw` is a real request to the model (measured — V2-PLAN §5.4), so the
      window says so before it sends. A side answer that looked free would be
      the one place this window lied about what costs money. */
@@ -837,7 +842,7 @@ window.FA = {
     copy: "کپی آخرین پاسخ",
     export: "ذخیرهٔ متن این گفتگو در یک فایل",
     cd: "باز کردن پوشه‌ای دیگر",
-    "add-dir": "همان دستور بالا — هر گفتگو یک پوشه دارد و بس",
+    "add-dir": "اجازهٔ کار با پوشه‌ای دیگر در همین گفتگو",
     rewind: "برگشتن همین گفتگو به پیش از یکی از پیام‌هایتان؛ فایل‌ها برنمی‌گردند",
     branch: "باز کردن شاخه‌ای تازه از همین گفتگو، بدون دست زدن به اصلش",
     btw: "پرسش کوتاه بیرون از رشتهٔ گفتگو — به اندازهٔ یک نوبت هزینه دارد",

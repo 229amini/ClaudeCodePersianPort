@@ -500,6 +500,7 @@ export function makeComposer(root, cell) {
     { name: "export", description: FA.cmdExportDesc },
     { name: "rewind", description: FA.cmdRewindDesc },
     { name: "branch", description: FA.cmdBranchDesc },
+    { name: "add-dir", description: FA.cmdAddDirDesc },
     { name: "split", description: FA.cmdSplitDesc },
     { name: "focus", description: FA.cmdFocusDesc },
     { name: "login", description: FA.cmdLoginDesc },
@@ -1026,6 +1027,33 @@ export function makeComposer(root, cell) {
     return true;
   }
 
+  /* /add-dir: one more folder THIS conversation's file tools may use. The
+     server relaunches the same conversation with --add-dir (server.py
+     ClaudeSession.add_dir) and puts the model, effort and posture back; it
+     refuses while a turn runs, since the relaunch would end it. */
+  async function addDir(arg) {
+    let folder = String(arg ?? "").trim().replace(/^"(.*)"$/, "$1");
+    if (!folder) {
+      try {
+        folder = (await api("/api/project/pick", {})).path;
+      } catch {
+        bubble("error", FA.sendFailed);
+        return;
+      }
+      if (!folder) return;
+    }
+    try {
+      const data = await api("/api/add-dir", { tab: cell.tab, path: folder });
+      const el = note("");
+      el.append(label((data.already ? FA.addDirAlready : FA.addDirDone) + " "),
+                pathEl(String(data.path ?? "")));
+    } catch (err) {
+      const status = String(err?.message ?? "");
+      bubble("error", status.endsWith("409") ? FA.addDirBusy
+                    : status.endsWith("400") ? FA.addDirBad : FA.addDirFailed);
+    }
+  }
+
   function forkSession() {
     api("/api/session/fork", { tab: cell.tab })
       .then(async (data) => {
@@ -1118,6 +1146,13 @@ export function makeComposer(root, cell) {
      this window answers: anything else is a message for the CLI, and swallowing
      `/model sonnet` here would silently drop it. */
   function interceptLifecycle(text) {
+    // Its own pattern: a folder path may hold spaces, which the one-word
+    // argument below would hand to the CLI instead.
+    const addDirCall = /^\/add-dir(?:\s+(.+?))?\s*$/.exec(text);
+    if (addDirCall) {
+      addDir(addDirCall[1]);
+      return true;
+    }
     const found = /^\/([a-z-]+)(?:\s+(\S+))?\s*$/.exec(text);
     const verb = found?.[1];
     const arg = found?.[2];
