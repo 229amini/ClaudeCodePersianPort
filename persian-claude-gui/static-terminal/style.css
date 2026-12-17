@@ -148,6 +148,7 @@
   /* The Activity panel's column (js/activity.js): the sidebar's width, so the
      transcript stays centred between two equal cards. */
   --act-w: 264px;
+  --sp-w: 340px;          /* the side panel: a side chat's answer needs room */
   /* ...and the width it collapses to. 48px is one
      comfortable touch/click target plus its gutter — the mark, «+», the split
      segments, one dot per conversation and the help link all fit a single
@@ -271,6 +272,16 @@ body.app.activity-open {
   grid-template-columns: var(--side-w) minmax(0, 1fr) var(--act-w);
 }
 body.app > #activity { grid-column: 3; grid-row: 1; }
+/* THE SIDE PANEL (js/sidepanel.js): one more column past the Activity panel,
+   or in its place when that one is shut. */
+body.app.sidepanel-open {
+  grid-template-columns: var(--side-w) minmax(0, 1fr) var(--sp-w);
+}
+body.app.activity-open.sidepanel-open {
+  grid-template-columns: var(--side-w) minmax(0, 1fr) var(--act-w) var(--sp-w);
+}
+body.app > #sidepanel { grid-column: 3; grid-row: 1; }
+body.app.activity-open > #sidepanel { grid-column: 4; }
 
 /* VS Code's focus ring: 1px focusBorder blue (3.7:1 on the editor ground). */
 :focus-visible { outline: 1px solid var(--app-focus-border); outline-offset: 1px; }
@@ -1070,6 +1081,7 @@ body.rail #btn-help-label,
 body.rail #btn-accounts-label,
 body.rail #btn-servers-label,
 body.rail #btn-lock-label,
+body.rail #btn-settings-label,
 body.rail .tab-name {
   position: absolute;
   inline-size: 1px;
@@ -1084,6 +1096,7 @@ body.rail .tab-name {
 /* Chrome about the tree rather than about a conversation: at this width there
    is no tree, so it says nothing. */
 body.rail #projects-title,
+body.rail #btn-sideview,
 body.rail #projects,
 body.rail .side-search,
 body.rail .tab-proj,
@@ -2253,6 +2266,274 @@ details.card.run > .card-body > .msg.agent-note { padding: 8px 12px; }
 .act-file:hover { background: var(--app-list-hover-background); }
 /* PHYSICAL on purpose, as in .ch-file: the LTR count sits at the far left. */
 .act-changes .diff-stat { margin-right: auto; flex: none; }
+
+/* THE SIDEBAR AS A SESSION MANAGER (js/chrome.js, CLAUDE-2-REFERENCE.md §3
+   item 2). A section's heading is a .side-title with its own ⋯ beside it. */
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-end: 8px;
+  border-radius: var(--corner-radius-medium);
+}
+.sec-head > .side-title { flex: 1; min-inline-size: 0; margin-inline-end: 0; }
+.sec-head > .side-title bdi { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec-head .sess-act { opacity: 0; width: 0; }
+.sec-head:hover .sess-act, .sec-head:focus-within .sess-act,
+.sec-head:has(.kebab-menu:popover-open) .sess-act { opacity: 1; width: 24px; }
+/* Where a dragged conversation will land: the hover tint and the accent edge. */
+.drop-over {
+  background: var(--app-list-hover-background);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  border-radius: var(--corner-radius-medium);
+}
+.proj-sessions li.dragging { opacity: .5; }
+.proj-sessions.filed:has(> li.empty) { margin-inline: 8px; }
+/* A conversation marked unread by hand: the accent dot and the title at the
+   weight of something not yet looked at. */
+.sess-dot.sess-unread { color: var(--accent); }
+.proj-sessions li[data-unread="true"] .sess-preview { color: var(--fg); font-weight: 600; }
+.proj-sessions.filed .sess .tab-proj { flex: 0 1 auto; max-inline-size: 40%; }
+
+/* The menu's one-letter keys (data-key, drawn here so the row's text stays its
+   words), its text field and its back row. */
+.kebab-item[data-key]::after {
+  content: attr(data-key);
+  margin-inline-start: auto;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--corner-radius-small);
+  color: var(--fg-faint);
+  font-family: "Cascadia Code", "Consolas", ui-monospace, monospace;
+  font-size: var(--fs-meta);
+  line-height: 16px;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.kebab-item[data-key]:hover::after, .kebab-item[data-key]:focus-visible::after { color: inherit; border-color: currentColor; }
+.kebab-more { margin-inline-start: auto; color: var(--fg-faint); }
+.kebab-item[data-key] .kebab-more { margin-inline-start: 0; }
+.kebab-back .caret { transform: scaleX(-1); }
+.kebab-field {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--row-h);
+  margin: 4px 0;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--corner-radius-medium);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-ui);
+}
+.kebab-field:focus-visible { outline: none; }
+
+/* THE SIDE PANEL (js/sidepanel.js): the Activity panel's card, with tabs. */
+#sidepanel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-side);
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+}
+#sidepanel[hidden] { display: none; }
+.sp-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 4px;
+  border-block-end: 1px solid var(--border);
+}
+.sp-tabs { display: flex; gap: 2px; min-inline-size: 0; flex-wrap: wrap; }
+.sp-tab {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--corner-radius-medium);
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.sp-tab:hover { background: var(--app-list-hover-background); color: var(--fg); }
+.sp-tab[aria-selected="true"] {
+  background: var(--app-list-active-background);
+  color: var(--app-list-active-foreground);
+  font-weight: 600;
+}
+.sp-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+}
+.sp-body[hidden] { display: none; }
+.sp-body > .ch-body { padding: 0; }
+.sp-tools { display: flex; justify-content: flex-end; margin-block-end: 4px; }
+.sp-ask { display: flex; flex-direction: column; gap: 4px; margin-block: 8px 12px; }
+.sp-input {
+  inline-size: 100%;
+  min-block-size: 56px;
+  padding: 4px 8px;
+  border: 1px solid var(--app-input-border);
+  border-radius: var(--corner-radius-medium);
+  background: var(--app-input-background);
+  color: var(--fg);
+  font: inherit;
+  line-height: var(--lh-fa);
+  resize: vertical;
+}
+.sp-send, .sp-back {
+  align-self: flex-end;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--corner-radius-medium);
+  background: var(--app-button-secondary-background, none);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+.sp-back { align-self: flex-start; margin-block-end: 8px; }
+.sp-send:hover, .sp-back:hover { background: var(--app-list-hover-background); }
+.sp-chat { display: flex; align-items: center; gap: 2px; }
+.sp-chat-open { flex: 1; min-inline-size: 0; }
+.sp-chat-title { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-chat-open .count-pill { margin-inline-start: auto; }
+.sp-chat .sp-chat-del { opacity: 0; width: 0; }
+.sp-chat:hover .sp-chat-del, .sp-chat:focus-within .sp-chat-del,
+.sp-chat-del[data-armed="true"] { opacity: 1; width: auto; min-width: 24px; color: var(--danger); }
+.sp-ex { display: flex; flex-direction: column; gap: 4px; margin-block-end: 12px; }
+.sp-q {
+  align-self: flex-start;
+  max-inline-size: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--app-input-border);
+  border-radius: var(--corner-radius-medium);
+  background: var(--app-input-background);
+  overflow-wrap: anywhere;
+}
+.sp-a { max-width: none; padding: 0; color: var(--fg-prose); }
+.sp-ex-tools { display: flex; gap: 8px; }
+.sp-link {
+  min-height: 24px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--app-link, var(--accent));
+  font: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+.sp-link:hover { text-decoration: underline; background: none; }
+.undo-clear { display: flex; align-items: center; gap: 4px; }
+
+/* THE SETTINGS PAGE (js/settingspage.js): the new-session page's card. */
+#stage.settings-open > #grid,
+#stage.settings-open > #new-session { display: none; }
+#settings-page[hidden] { display: none; }
+.set-top { display: flex; align-items: center; gap: 8px; }
+.set-top .ch-back { margin-inline-start: auto; }
+.set-head {
+  margin: 8px 0 0;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--border);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  color: var(--fg);
+}
+.set-control { display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; }
+.set-hint { margin: 0; color: var(--fg-faint); font-size: var(--fs-meta); line-height: 1.6; }
+.set-switches { display: flex; flex-direction: column; gap: 4px; }
+.set-switch { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
+.set-switch input { flex: none; margin: 0; inline-size: 16px; block-size: 16px; accent-color: var(--accent); }
+.set-search { margin: 8px 0; }
+.set-keys-group {
+  margin: 12px 0 4px;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--fg-faint);
+}
+.set-key-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--row-h);
+  padding: 0 4px;
+  border-radius: var(--corner-radius-small);
+}
+.set-key-row:hover { background: var(--app-list-hover-background); }
+.set-key-row kbd {
+  margin-inline-start: auto;
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--corner-radius-small);
+  color: var(--fg-muted);
+  font-family: "Cascadia Code", "Consolas", ui-monospace, monospace;
+  font-size: var(--fs-meta);
+  unicode-bidi: isolate;
+}
+
+/* CTRL+K (js/quickopen.js): one field and a list, near the top of the window. */
+#quick-open {
+  position: fixed;
+  inset: 12vh auto auto 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  inline-size: min(560px, calc(100vw - 32px));
+  max-block-size: 70vh;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--corner-radius-large);
+  background: var(--app-menu-background);
+  box-shadow: var(--shadow-float);
+  flex-direction: column;
+  gap: 8px;
+}
+#quick-open:popover-open { display: flex; }
+.qo-field {
+  inline-size: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--corner-radius-medium);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-ui);
+}
+.qo-field:focus-visible { outline: none; }
+.qo-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; min-block-size: 0; }
+.qo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row-h);
+  padding: 0 8px;
+  border-radius: var(--corner-radius-medium);
+  font-size: var(--fs-ui);
+  cursor: pointer;
+}
+.qo-text { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qo-row .sess-when { margin-inline-start: auto; flex: none; }
+.qo-row[data-kind="action"] .qo-text { color: var(--fg); font-weight: 600; }
+.qo-row:hover { background: var(--app-list-hover-background); }
+.qo-row[aria-selected="true"] { background: var(--app-menu-selection-background); color: var(--app-menu-selection-foreground); }
+.qo-row[aria-selected="true"] .tab-proj, .qo-row[aria-selected="true"] .sess-when,
+.qo-row[aria-selected="true"] .qo-text { color: inherit; }
+.qo-empty { padding: 8px; color: var(--fg-faint); }
+
+/* The transcript width (settings page, view.width). Medium is tokens.css's
+   own 680px, so only the other three are written. */
+body[data-width="narrow"] { --app-column-max: 560px; }
+body[data-width="wide"] { --app-column-max: 920px; }
+body[data-width="full"] { --app-column-max: 100vw; }
 
 /* §D11.3: the row at the top of a long history. Quiet, full width. */
 .history-earlier {
@@ -4679,14 +4960,14 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
    box's own gutter. The composer row itself needs nothing — it has wrapped
    since the effort chip vanished off it. */
 @media (max-width: 1000px) {
-  body.app { --side-w: 244px; --act-w: 244px; }
+  body.app { --side-w: 244px; --act-w: 244px; --sp-w: 300px; }
 }
 
 @media (max-width: 820px) {
   /* Half the gutter too: at 500px three 8px gutters beside a 200px sidebar
      left the picker 234px wide, under test_layout's 240px floor (measured,
      P1). At this width the ground between cards is the cheapest pixel. */
-  body.app { --side-w: 200px; --act-w: 200px; --gap: 4px; }
+  body.app { --side-w: 200px; --act-w: 200px; --sp-w: 260px; --gap: 4px; }
 }
 
 /* Everything INSIDE a conversation is measured against the cell it is in, not

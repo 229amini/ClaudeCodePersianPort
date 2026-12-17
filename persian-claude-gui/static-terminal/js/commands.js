@@ -293,6 +293,12 @@ function sideQuestion(text, cell) {
   // `/btw` alone is not a question -- and falling through sent it to the CLI
   // as text, which answers it with nothing: «sent», then silence.
   if (!text) { note(FA.cmdBtwUsage); return true; }
+  // The side panel (js/sidepanel.js) keeps side questions as saved side chats.
+  // It claims the question by cancelling this event; a page without the panel
+  // (the spec harness) leaves it unclaimed and the answer lands inline below.
+  const claimed = !window.dispatchEvent(new CustomEvent("pcg:btw", {
+    cancelable: true, detail: { text, tab: cell.tab } }));
+  if (claimed) return true;
   sideRow("user", text);
   note(FA.cmdBtwCost);
   api("/api/control", { subtype: "side_question", params: { question: text },

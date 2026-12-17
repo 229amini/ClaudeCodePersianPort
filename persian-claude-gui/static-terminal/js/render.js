@@ -22,6 +22,7 @@ import {
 import { showPermission, dismissPermission } from "./perm.js";
 import { isAway } from "./composer.js";
 import { api, token } from "./api.js";
+import { getSetting } from "./settings.js";
 import { cliUpdateRow } from "./cliupdate.js";
 import { tellHost } from "./hosts.js";
 /* A leaf (it imports only api.js): the usage wall's account buttons. */
@@ -1237,6 +1238,7 @@ function flashTaskbar() {
   // the tab, a flash of ITS taskbar button. This server has no screen.
   if (tellHost("news")) return;
   if (!document.hidden && document.hasFocus()) return;
+  if (!getSetting("notify.flash")) return;   // the settings page's switch
   api("/api/attention", { title: document.title }).catch(() => {});
 }
 

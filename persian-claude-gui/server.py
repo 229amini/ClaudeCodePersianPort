@@ -1485,6 +1485,18 @@ NAMES_FILE = HERE / "names.json"
 # Pinned MESSAGES, {session_id: [{uuid, label}]} (the transcript's pin rail,
 # pcg-8ip). Wrapper-only state like names.json: the CLI has no such idea.
 PINS_FILE = HERE / "pins.json"
+# The sidebar as a session manager (CLAUDE-2-REFERENCE.md §3 item 2):
+# {"sessions": {session_id: {pinned, unread, section}}, "sections": [{id, name}]}.
+# Wrapper-only, like pins.json -- the CLI has no idea of a section.
+SESSION_META_FILE = HERE / "session-meta.json"
+# Saved side chats (`/btw` kept, §3 item 3): {session_id: [{id, title, created,
+# items: [{q, a, ts}]}]}. The CLI's side_question keeps nothing; this does.
+SIDE_CHATS_FILE = HERE / "side-chats.json"
+# The window's settings page (§3 items 4-6): {key: value}, keys and values
+# checked against UI_SETTINGS below. Here rather than in the page's storage
+# because that dies with the window (the port, and so the origin, changes
+# every run -- prefs.js PREFS_STORE).
+UI_SETTINGS_FILE = HERE / "ui-settings.json"
 MAX_RECENTS = 10
 
 
@@ -1830,6 +1842,13 @@ def list_projects() -> list[dict]:
     archived = {a.lower() for a in load_archived()}
     pinned = {p.lower() for p in load_pinned()}
     names = _names_lower()
+    # The sidebar's own facts about each conversation: pinned, marked unread,
+    # filed in a section. Written onto the session rows so the window has one
+    # payload to draw from.
+    meta = load_session_meta()["sessions"]
+    for entry in projects.values():
+        for item in entry["sessions"]:
+            item.update(meta.get(item["session_id"]) or {})
     # Pinned first, then most recent. Two keys in one sort rather than two
     # passes: `modified` is a float, so negating it reverses only that half.
     result = sorted(projects.values(),
@@ -4008,6 +4027,214 @@ def set_pin(session_id: str, uuid: str, label: str, pinned: bool) -> list[dict]:
         except OSError:
             pass
     return load_pins(session_id)
+
+
+# --- the sidebar's own facts about a conversation (session-meta.json) --------
+
+SECTION_NAME_MAX = 40
+SECTIONS_MAX = 20
+
+
+def _load_dict(file: Path) -> dict:
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _save_dict(file: Path, data: dict) -> None:
+    try:
+        file.write_text(json.dumps(data, ensure_ascii=False, indent=2),
+                        encoding="utf-8")
+    except OSError:
+        pass
+
+
+def load_session_meta() -> dict:
+    """{"sessions": {id: {pinned?, unread?, section?}}, "sections": [{id, name}]}
+    with anything malformed dropped, so a hand-edited file degrades to "no
+    sections" rather than to a sidebar that will not draw."""
+    data = _load_dict(SESSION_META_FILE)
+    sections = [{"id": s["id"], "name": s["name"]}
+                for s in data.get("sections") or []
+                if isinstance(s, dict) and isinstance(s.get("id"), str)
+                and MARK_ID_RE.match(s["id"]) and isinstance(s.get("name"), str)]
+    known = {s["id"] for s in sections}
+    sessions = {}
+    for sid, meta in (data.get("sessions") or {}).items():
+        if not (isinstance(sid, str) and MARK_ID_RE.match(sid) and isinstance(meta, dict)):
+            continue
+        clean = {}
+        if meta.get("pinned") is True:
+            clean["pinned"] = True
+        if meta.get("unread") is True:
+            clean["unread"] = True
+        if meta.get("section") in known:
+            clean["section"] = meta["section"]
+        if clean:
+            sessions[sid] = clean
+    return {"sessions": sessions, "sections": sections}
+
+
+def set_session_meta(session_id: str, changes: dict) -> dict:
+    """Apply {pinned, unread, section} to one conversation; returns its meta.
+    `section: ""` takes it out of its section. An unknown section id is
+    refused by load_session_meta's own filter on the way back out."""
+    with _STORE_LOCK:
+        data = load_session_meta()
+        meta = dict(data["sessions"].get(session_id) or {})
+        for key in ("pinned", "unread"):
+            if key in changes:
+                if changes[key]:
+                    meta[key] = True
+                else:
+                    meta.pop(key, None)
+        if "section" in changes:
+            section = str(changes["section"] or "")
+            if section and any(s["id"] == section for s in data["sections"]):
+                meta["section"] = section
+            else:
+                meta.pop("section", None)
+        if meta:
+            data["sessions"][session_id] = meta
+        else:
+            data["sessions"].pop(session_id, None)
+        _save_dict(SESSION_META_FILE, data)
+    return meta
+
+
+def edit_sections(op: str, body: dict) -> tuple[dict | None, str | None]:
+    """add / rename / remove / move one section. Returns (result, error).
+    Removing a section frees its conversations back into their projects;
+    nothing is ever deleted with it."""
+    name = str(body.get("name") or "").strip()[:SECTION_NAME_MAX]
+    sid = str(body.get("id") or "")
+    with _STORE_LOCK:
+        data = load_session_meta()
+        sections = data["sections"]
+        at = next((i for i, s in enumerate(sections) if s["id"] == sid), -1)
+        if op == "add":
+            if not name:
+                return None, "missing name"
+            if len(sections) >= SECTIONS_MAX:
+                return None, "too many sections"
+            sid = uuid.uuid4().hex[:12]
+            sections.append({"id": sid, "name": name})
+            # The conversation the section was made FOR, in the same request:
+            # "move to a new section" is one act to the person doing it.
+            member = str(body.get("session") or "")
+            if MARK_ID_RE.match(member):
+                data["sessions"].setdefault(member, {})["section"] = sid
+        elif at < 0:
+            return None, "no such section"
+        elif op == "rename":
+            if not name:
+                return None, "missing name"
+            sections[at]["name"] = name
+        elif op == "remove":
+            sections.pop(at)
+            for meta in data["sessions"].values():
+                if meta.get("section") == sid:
+                    meta.pop("section", None)
+        elif op == "move":
+            to = max(0, min(len(sections) - 1, int(body.get("to") or 0)))
+            sections.insert(to, sections.pop(at))
+        else:
+            return None, "bad op"
+        _save_dict(SESSION_META_FILE, data)
+    return {"id": sid, **load_session_meta()}, None
+
+
+# --- the settings page (ui-settings.json) -------------------------------------
+
+# key -> the values it may take. A bool setting lists (True, False). Anything
+# else is refused, so the file can only ever hold what the window can draw.
+UI_SETTINGS = {
+    "sidebar.group": ("folder", "none"),
+    "sidebar.sort": ("recent", "name"),
+    "view.mode": ("normal", "focus", "thinking", "verbose"),
+    "view.width": ("narrow", "medium", "wide", "full"),
+    "keys.enterNewline": (True, False),
+    "notify.done": (True, False),
+    "notify.needs": (True, False),
+    "notify.failed": (True, False),
+    "notify.flash": (True, False),
+    "stop.background": (True, False),
+}
+
+
+def _ui_ok(key: str, value) -> bool:
+    # type() first: True == 1 in Python, and a 1 must not pass for a switch.
+    return any(type(value) is type(ok) and value == ok for ok in UI_SETTINGS.get(key, ()))
+
+
+def load_ui_settings() -> dict:
+    return {k: v for k, v in _load_dict(UI_SETTINGS_FILE).items() if _ui_ok(k, v)}
+
+
+def set_ui_setting(key: str, value) -> dict | None:
+    if not _ui_ok(key, value):
+        return None
+    with _STORE_LOCK:
+        data = load_ui_settings()
+        data[key] = value
+        _save_dict(UI_SETTINGS_FILE, data)
+    return data
+
+
+# --- saved side chats (side-chats.json) ---------------------------------------
+
+SIDE_CHATS_MAX = 30          # per conversation
+SIDE_ITEMS_MAX = 60          # exchanges per side chat
+SIDE_TEXT_MAX = 40_000       # characters kept of one question or answer
+
+
+def load_side_chats(session_id: str) -> list[dict]:
+    rows = _load_dict(SIDE_CHATS_FILE).get(session_id) or []
+    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str)
+            and isinstance(r.get("items"), list)]
+
+
+def save_side_exchange(session_id: str, chat_id: str, question: str,
+                       answer: str) -> tuple[dict | None, str | None]:
+    """Append one question and its answer to a side chat, starting the chat
+    when `chat_id` is empty. Returns (the chat, error)."""
+    question = question[:SIDE_TEXT_MAX]
+    answer = answer[:SIDE_TEXT_MAX]
+    with _STORE_LOCK:
+        data = _load_dict(SIDE_CHATS_FILE)
+        chats = [r for r in data.get(session_id) or [] if isinstance(r, dict)]
+        chat = next((r for r in chats if r.get("id") == chat_id), None) if chat_id else None
+        if chat_id and chat is None:
+            return None, "no such side chat"
+        if chat is None:
+            chat = {"id": uuid.uuid4().hex[:12], "title": question.strip()[:80],
+                    "created": time.time(), "items": []}
+            chats.insert(0, chat)
+            del chats[SIDE_CHATS_MAX:]
+        items = [i for i in chat.get("items") or [] if isinstance(i, dict)]
+        items.append({"q": question, "a": answer, "ts": time.time()})
+        chat["items"] = items[-SIDE_ITEMS_MAX:]
+        # The chat that was just used is the one at the top of the list.
+        chats.remove(chat)
+        chats.insert(0, chat)
+        data[session_id] = chats
+        _save_dict(SIDE_CHATS_FILE, data)
+    return chat, None
+
+
+def delete_side_chat(session_id: str, chat_id: str) -> list[dict]:
+    with _STORE_LOCK:
+        data = _load_dict(SIDE_CHATS_FILE)
+        chats = [r for r in data.get(session_id) or []
+                 if isinstance(r, dict) and r.get("id") != chat_id]
+        if chats:
+            data[session_id] = chats
+        else:
+            data.pop(session_id, None)
+        _save_dict(SIDE_CHATS_FILE, data)
+    return load_side_chats(session_id)
 
 
 def _names_lower() -> dict[str, str]:
@@ -6558,6 +6785,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad session"})
                 return
             self._send_json(HTTPStatus.OK, {"pins": load_pins(sid)})
+        elif parsed.path == "/api/sidechats":
+            sid = params.get("session", [""])[0]
+            if not MARK_ID_RE.match(sid):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad session"})
+                return
+            self._send_json(HTTPStatus.OK, {"chats": load_side_chats(sid)})
+        elif parsed.path == "/api/uisettings":
+            self._send_json(HTTPStatus.OK, {"settings": load_ui_settings()})
         elif parsed.path == "/api/sessions":
             session = self._target(tab)
             if session is None:
@@ -6601,6 +6836,7 @@ class Handler(BaseHTTPRequestHandler):
                 "current_cwd": current,
                 "current_session": session.session_id if session is not None else None,
                 "projects": projects,
+                "sections": load_session_meta()["sections"],
             })
         elif parsed.path == "/api/session":
             session_id = params.get("id", [""])[0]
@@ -7300,6 +7536,47 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._send_json(HTTPStatus.OK, {"pins": set_pin(
                 sid, uuid, str(body.get("label") or ""), bool(body.get("pinned")))})
+        elif parsed.path == "/api/session/meta":
+            # Pin / mark unread / file in a section, for ONE conversation.
+            sid = str(body.get("session") or "")
+            if not MARK_ID_RE.match(sid):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad session"})
+                return
+            changes = {k: body[k] for k in ("pinned", "unread", "section") if k in body}
+            self._send_json(HTTPStatus.OK, {"meta": set_session_meta(sid, changes)})
+        elif parsed.path == "/api/uisettings":
+            settings = set_ui_setting(str(body.get("key") or ""), body.get("value"))
+            if settings is None:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad setting"})
+                return
+            self._send_json(HTTPStatus.OK, {"settings": settings})
+        elif parsed.path == "/api/sections":
+            result, error = edit_sections(str(body.get("op") or ""), body)
+            if error:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": error})
+                return
+            self._send_json(HTTPStatus.OK, result)
+        elif parsed.path == "/api/sidechat/save":
+            sid = str(body.get("session") or "")
+            chat_id = str(body.get("chat") or "")
+            question = str(body.get("question") or "")
+            if not MARK_ID_RE.match(sid) or (chat_id and not MARK_ID_RE.match(chat_id)) \
+                    or not question.strip():
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad request"})
+                return
+            chat, error = save_side_exchange(sid, chat_id, question,
+                                             str(body.get("answer") or ""))
+            if error:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": error})
+                return
+            self._send_json(HTTPStatus.OK, {"chat": chat})
+        elif parsed.path == "/api/sidechat/delete":
+            sid = str(body.get("session") or "")
+            chat_id = str(body.get("chat") or "")
+            if not MARK_ID_RE.match(sid) or not MARK_ID_RE.match(chat_id):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad request"})
+                return
+            self._send_json(HTTPStatus.OK, {"chats": delete_side_chat(sid, chat_id)})
         elif parsed.path == "/api/project/pin":
             # Sticks a project to the top of the sidebar. Same shape as archive
             # — a path list on disk — so the sort in list_projects() is the only

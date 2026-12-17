@@ -54,7 +54,7 @@ import {
 import {
   initChrome, initCellChrome, setTabBridge, setOpenTabs, setCurrentSession,
   setChrome, refreshProjects, backfillTab, refreshWhen, kebabMenu, tabTitle,
-  copySessionId,
+  copySessionId, nextWaiting, openTabAt, openSession,
 } from "./chrome.js";
 import { runWindowCommand } from "./commands.js";
 import {
@@ -62,13 +62,20 @@ import {
 } from "./perm.js";
 import { makeComposer } from "./composer.js";
 import { makeControls } from "./controls.js";
-import { initAgents, applyAgents, refreshAgents, resetAgents } from "./agents.js";
+import {
+  initAgents, applyAgents, refreshAgents, resetAgents, stopAllTasks,
+} from "./agents.js";
 import { api, token } from "./api.js";
 import { closeDiff } from "./marks.js";
 import { initNewSession, openNewSession, newSessionOpen } from "./newsession.js";
 import { initNotices, pushNotice, markRead, togglePanel } from "./notices.js";
 import { makeChanges } from "./changes.js";
 import { makeActivity } from "./activity.js";
+import { makeSidePanel } from "./sidepanel.js";
+import { loadSettings, getSetting } from "./settings.js";
+import { initViewMode } from "./viewmode.js";
+import { initSettingsPage, openSettings, settingsOpen, closeSettings } from "./settingspage.js";
+import { initQuickOpen, toggleQuickOpen } from "./quickopen.js";
 import { initZoom, readPref, writePref, cssPx } from "./prefs.js";
 import { initFocus } from "./focus.js";
 import { initLogin } from "./login.js";
@@ -81,6 +88,7 @@ const FA = window.STRINGS;
 // The Activity panel (initActivity below). Up here, not beside it: paintTabs()
 // reads it, and a `let` read before its line runs is a TDZ crash.
 let activity = null;
+let sidepanel = null;      // the side panel (initActivity), same reason
 
 /* The app lock (lock.js, wiki/app-lock.md). A locked page builds nothing
    below this line until the password is given -- and its server answers no
@@ -250,6 +258,10 @@ function paneMenuItems(cell) {
     { icon: "", text: FA.paneChanges, run: () => cell.changes.open() },
     { icon: "", text: activity?.isOpen() ? FA.paneActivityHide : FA.paneActivity,
       run: () => { focusCell(cells.indexOf(cell)); activity?.toggle(); } },
+    { icon: "", text: sidepanel?.isOpen() ? FA.paneSideHide : FA.paneSide,
+      run: () => { focusCell(cells.indexOf(cell)); sidepanel?.toggle(); } },
+    { icon: "", text: FA.paneSideChat,
+      run: () => { focusCell(cells.indexOf(cell)); sidepanel?.open("side"); } },
     { icon: "", text: FA.paneBranch, run: () => runWindowCommand("branch", "", cell) });
   if (s.sessionId) {
     items.push({ icon: "", text: FA.copySessionId, run: () => copySessionId(s.sessionId) });
@@ -816,13 +828,17 @@ function noteTabEvent(ev, tab) {
   // How many files git sees changed in this conversation's folder (§D12),
   // asked after each turn; it is the state line's way into the Changes panel.
   if (ev.type === "result" && !ev.replayed && wantsTransport) countChanges(tab);
+  // The side panel's tab may be about this conversation (its changes).
+  if (ev.type === "result" && !ev.replayed && tab === focusedTab()) sidepanel?.paint(true);
   // The notification centre (§D9): the same "nobody saw it" rule, widened to
   // any pane but the one the keyboard is in, and to a permission request.
   if (!ev.replayed && !(tab === focusedTab() && !document.hidden)) {
+    // Each kind behind its own switch on the settings page (notify.*).
     if (ev.type === "result" && !isStop(ev)) {
-      pushNotice(tab, ev.is_error ? "failed" : "done", titleOf(tab));
+      const kind = ev.is_error ? "failed" : "done";
+      if (getSetting("notify." + kind)) pushNotice(tab, kind, titleOf(tab));
     } else if (ev.type === "wrapper" && ev.subtype === "permission_request") {
-      pushNotice(tab, "needs", titleOf(tab));
+      if (getSetting("notify.needs")) pushNotice(tab, "needs", titleOf(tab));
     }
   }
   // The dot is derived from render state this window already holds, so it
@@ -894,6 +910,7 @@ function tabFacts() {
 function paintTabs() {
   setOpenTabs(tabList, focusedTab(), tabFacts());
   activity?.paint();   // the focused pane, a settled turn: both reach here
+  sidepanel?.paint();  // repaints only when the focused conversation changed
 }
 
 /* THE ACTIVITY PANEL (activity.js, CLAUDE-2-REFERENCE.md): one per window,
@@ -909,6 +926,21 @@ function initActivity() {
         tab: cell?.tab || "",
         cwd: cell?.cwd || state?.status?.cwd || "",
         // `state` IS the focused pane's scope (see the note above scopeOf).
+        touched: [...(state?.touched ?? [])],
+      };
+    },
+  });
+  // The side panel (sidepanel.js): the same "focused pane" question, plus the
+  // session id its saved side chats are kept under.
+  sidepanel = makeSidePanel(document.getElementById("sidepanel"), {
+    current: () => {
+      const cell = focusedCell();
+      const tab = cell?.tab || "";
+      return {
+        cell,
+        tab,
+        session: tabList.find((t) => t.tab === tab)?.session_id
+          || state?.status?.sessionId || "",
         touched: [...(state?.touched ?? [])],
       };
     },
@@ -1174,7 +1206,17 @@ export async function switchTab(tab) {
   refreshTabs();
 }
 
+/* Alt+Shift+T (the Desktop app's "Reopen closed session"): what was closed,
+   newest last. A conversation is reopened by its session id, so one that
+   never got one (closed before its first answer) is not kept. */
+const closedTabs = [];
+
 export async function closeTab(tab) {
+  const entry = tabList.find((t) => t.tab === tab);
+  if (entry?.session_id) {
+    closedTabs.push({ id: entry.session_id, path: entry.cwd, worktree: entry.worktree });
+    if (closedTabs.length > 20) closedTabs.shift();
+  }
   let res;
   try {
     res = await api("/api/tab/close", { tab });
@@ -1338,6 +1380,7 @@ export function applyTabs(data) {
   if (data.layout && typeof data.layout === "object") serverLayout = data.layout;
   const alive = new Set(tabList.map((t) => t.tab));
   for (const entry of tabList) tabEntry(entry.tab);
+  sidepanel?.paint();   // a fresh conversation's session id lands here
 
   // Boot and reconnect only: every event so far has been buffered into its own
   // tab, and this is the moment one of them becomes the visible conversation.
@@ -1387,6 +1430,14 @@ setTabBridge({
   split: (n) => arrange(n),
   addPane,
   newSession: (opts) => openNewSession(opts),
+});
+
+initQuickOpen({
+  newSession: () => openNewSession(),
+  nextWaiting: () => nextWaiting(),
+  settings: (at) => openSettings(at),
+  activity: () => activity?.toggle(),
+  sidePanel: () => sidepanel?.toggle(),
 });
 
 /* Would n panes fit `box`. The sidebar keeps its width (pcg-12k). */
@@ -1531,6 +1582,10 @@ initNewSession({
 });
 
 initChrome();
+initSettingsPage();
+initViewMode();
+// After every listener above is registered: the answer repaints them all.
+if (token) loadSettings();
 initZoom();
 initFocus();   // pcg-ahh.5: Focus view, the window's own preference   // §D13: does nothing unless ZOOM_MODE (prefs.js) says "css"
 initLogin();   // nobody signed in: the sign-in sheet before the first message
@@ -1695,9 +1750,11 @@ const PANE_KEYS = {
   KeyN: () => (newSessionOpen() ? null : openNewSession()),
   KeyB: () => togglePanel(),
   KeyA: () => activity?.toggle(),
+  Period: () => sidepanel?.toggle(),
+  KeyJ: () => nextWaiting(),
 };
 // Keys that mean something with one pane too (the rest move between panes).
-const SOLO_KEYS = new Set(["KeyN", "KeyB", "KeyA"]);
+const SOLO_KEYS = new Set(["KeyN", "KeyB", "KeyA", "Period", "KeyJ"]);
 
 document.addEventListener("keydown", (e) => {
   if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -1720,6 +1777,62 @@ document.addEventListener("keydown", (e) => {
   e.stopPropagation();
   act();
 }, true);
+
+/* THE DESKTOP APP'S WINDOW KEYS (CLAUDE-2-REFERENCE.md §0 and §3 items 5-6),
+   by `e.code` like every chord here. In CAPTURE and swallowed, so the prompt
+   never sees them:
+     Ctrl+K        search or start (quickopen.js)
+     Ctrl+/        the shortcuts list; Ctrl+, the settings page
+     Ctrl+1..9     the Nth open conversation, in the sidebar's order
+     Alt+Shift+T   reopen the conversation closed last
+   Ctrl+Shift+T and Ctrl+Shift+J, the Desktop app's own chords, are Edge's
+   (reopen tab, devtools), which is why these two are Alt chords here. */
+const CTRL_KEYS = {
+  KeyK: () => toggleQuickOpen(),
+  Slash: () => (settingsOpen() ? closeSettings() : openSettings("shortcuts")),
+  Comma: () => (settingsOpen() ? closeSettings() : openSettings("")),
+};
+
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey) return;
+  if (e.ctrlKey && !e.altKey && !e.shiftKey) {
+    const digit = /^Digit([1-9])$/.exec(e.code);
+    if (digit) {
+      if (!openTabAt(Number(digit[1]) - 1)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const act = CTRL_KEYS[e.code];
+    if (!act) return;
+    e.preventDefault();
+    e.stopPropagation();
+    act();
+    return;
+  }
+  if (e.altKey && e.shiftKey && !e.ctrlKey && e.code === "KeyT") {
+    e.preventDefault();
+    e.stopPropagation();
+    const last = closedTabs.pop();
+    if (last) openSession(last.id, last.path, last.worktree);
+  }
+}, true);
+
+/* `/btw` is the side panel's now: saved as a side chat (sidepanel.js). The
+   panel claims the question by cancelling the event; a conversation with no
+   session yet leaves it to the inline answer commands.js falls back to. */
+window.addEventListener("pcg:btw", (e) => {
+  if (sidepanel?.ask(e.detail.text)) e.preventDefault();
+});
+
+/* «توقف» also stops this conversation's background tasks, when the settings
+   page says so (stop.background, on by default - the Desktop app's Stop). */
+window.addEventListener("pcg:stopped", (e) => {
+  if (getSetting("stop.background")) stopAllTasks(e.detail.tab);
+});
+
+/* The sidebar foot's «تنظیمات». */
+document.getElementById("btn-settings")?.addEventListener("click", () => openSettings(""));
 
 /* Focus follows the pointer and the keyboard, in CAPTURE so it lands before the
    click does anything: whatever the click is about, it is about that column. */

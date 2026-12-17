@@ -58,7 +58,8 @@ SCENES = ("home", "conversation", "panes3", "panes4", "permission", "question", 
           "newsession-pair", "bell", "changes", "layout", "queue",
           "bar-model", "bar-slash", "bar-mode", "bar-usage", "bar-plus", "marks", "tasks", "lw0",
           "search", "bar-style", "bar-switch", "audit", "ctx", "idle", "beforeafter", "accounts", "wall",
-          "servers", "servers-add", "search-text", "activity")
+          "servers", "servers-add", "search-text", "activity",
+          "sidepanel", "settings", "shortcuts", "quickopen", "sessmenu")
 
 FALLBACK_STYLE_LABELS = [
     {"id": "frugal-concise", "title": "کار روزمره",
@@ -542,6 +543,59 @@ async function run() {
     document.dispatchEvent(new KeyboardEvent("keydown",
       {altKey: true, code: "KeyA", key: "a", bubbles: true}));
     await sleep(120);
+    return;
+  }
+  if (SCENE === "sidepanel") {
+    // The side panel (js/sidepanel.js) on its «گفتگوی فرعی» tab: one saved
+    // side chat with two exchanges. Opened the way a person does: Alt+.
+    useTabs([TABS[0]], "t1");
+    APP.applyTabs({tabs: [TABS[0]], active: "t1"});
+    await sleep(60);
+    status("t1", TABS[0].cwd);
+    turn("t1", 1);
+    const real = window.fetch;
+    window.fetch = (url, opts) => {
+      const u = String(url);
+      if (u.startsWith("/api/sidechats")) return Promise.resolve(new Response(JSON.stringify({chats: [
+        {id: "c1", title: "چرا نوار وضعیت دو خط شد؟", created: Date.now() / 1000 - 600, items: [
+          {q: "چرا نوار وضعیت دو خط شد؟", a: "چون `setStatus()` برای مدل و سطح اجازه دو ردیف جدا می‌سازد.", ts: Date.now() / 1000 - 600},
+          {q: "یک ردیفش کنیم چیزی خراب می‌شود؟", a: "نه؛ فقط تست چیدمان باید دوباره اجرا شود.", ts: Date.now() / 1000 - 540}]}]}),
+        {headers: {"Content-Type": "application/json"}}));
+      return real(url, opts);
+    };
+    document.dispatchEvent(new KeyboardEvent("keydown",
+      {altKey: true, code: "Period", key: ".", bubbles: true}));
+    await sleep(150);
+    document.getElementById("sp-tab-side")?.click();
+    await sleep(200);
+    return;
+  }
+  if (SCENE === "settings" || SCENE === "shortcuts") {
+    useTabs([TABS[0]], "t1");
+    APP.applyTabs({tabs: [TABS[0]], active: "t1"});
+    await sleep(60);
+    status("t1", TABS[0].cwd);
+    document.dispatchEvent(new KeyboardEvent("keydown", {ctrlKey: true,
+      code: SCENE === "settings" ? "Comma" : "Slash", key: "/", bubbles: true}));
+    await sleep(200);
+    return;
+  }
+  if (SCENE === "quickopen") {
+    useTabs([TABS[0]], "t1");
+    APP.applyTabs({tabs: [TABS[0]], active: "t1"});
+    await sleep(400);
+    document.dispatchEvent(new KeyboardEvent("keydown",
+      {ctrlKey: true, code: "KeyK", key: "k", bubbles: true}));
+    await sleep(200);
+    return;
+  }
+  if (SCENE === "sessmenu") {
+    // A conversation row's «…» menu: P / U / R / C / M one-letter keys.
+    useTabs([TABS[0]], "t1");
+    APP.applyTabs({tabs: [TABS[0]], active: "t1"});
+    await sleep(500);
+    document.querySelector(".proj-sessions li .kebab-btn")?.click();
+    await sleep(200);
     return;
   }
   if (SCENE === "bar-style") {

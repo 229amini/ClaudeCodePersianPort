@@ -27,6 +27,7 @@ import {
 import { permAsking, permSeenTab } from "./perm.js";
 import { cssPx } from "./prefs.js";
 import { pathEl } from "./bidi.js";
+import { getSetting, setSetting, onSetting } from "./settings.js";
 
 const FA = window.STRINGS;
 
@@ -77,6 +78,7 @@ let currentSession = null;
 const expanded = new Set();   // lowercased project paths open in the sidebar
 let autoExpanded = null;      // the project `expanded` was last auto-opened for
 let lastProjects = [];        // what /api/projects last answered, for a repaint
+let lastSections = [];        // the person's own sections, [{id, name}], in order
 let searchQuery = "";        // the sidebar's search field (renderSearch)
 const TITLE_MAX = 60;         // server.py TITLE_MAX
 
@@ -360,6 +362,14 @@ const SVG = {
   copy: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/></svg>',
   // Two commits and a branch leaving the trunk — the ⎇ chip in icon form.
   branch: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><circle cx="7" cy="5" r="1.8"/><circle cx="17" cy="9" r="1.8"/><path d="M17 11v1a4 4 0 01-4 4H7"/></svg>',
+  check: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  // An empty 14px box: keeps a row's text in line with its checked siblings.
+  blank: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"></svg>',
+  up: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+  unread: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 12h9M4 18h11"/><circle cx="19" cy="7" r="2.4" fill="currentColor"/></svg>',
+  move: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M10 13h6M13.5 10.5L16 13l-2.5 2.5"/></svg>',
+  view: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>',
 };
 
 /* «کپی شناسه‌ی گفتگو» (pcg-q1v): a terminal's `claude --resume` picker never
@@ -605,6 +615,7 @@ async function loadProjects() {
   }
   setChrome();
   lastProjects = data.projects ?? [];
+  lastSections = Array.isArray(data.sections) ? data.sections : [];
   renderProjects(lastProjects);
   paintOpenTabs();   // titles may have only just arrived
   paintCells();      // ...and a cell's identity row draws from the same map
@@ -651,15 +662,56 @@ function renderProjects(projects) {
     head.className = "side-title";
     head.append(document.createTextNode(text), countPill(n));
     ui.projects.append(head);
+    return head;
   };
-  const pinned = active.filter((p) => p.pinned);
-  const rest = active.filter((p) => !p.pinned);
-  if (pinned.length) {
-    section(FA.pinnedProject, pinned.length);
-    for (const proj of pinned) ui.projects.append(projEl(proj, projects));
+
+  // THE PERSON'S OWN FILING (CLAUDE-2-REFERENCE.md §3 item 2): conversations
+  // pinned, then each section they made, above the projects. A filed
+  // conversation is listed there and not again under its folder - one row per
+  // conversation, so a count is a count.
+  const all = [];
+  for (const proj of projects) {
+    for (const sess of proj.sessions ?? []) all.push({ sess, path: proj.path });
   }
-  section(FA.projects, rest.length);
-  for (const proj of rest) ui.projects.append(projEl(proj, projects));
+  const known = new Set(lastSections.map((s) => s.id));
+  const filed = (sess) => !!sess.pinned || known.has(sess.section);
+  const pinnedRows = all.filter((r) => r.sess.pinned);
+  if (pinnedRows.length) {
+    const head = section(FA.pinnedSessions, pinnedRows.length);
+    dropTarget(head, { pinned: true });
+    ui.projects.append(sessionList(sortRows(pinnedRows)));
+  }
+  for (const sec of lastSections) {
+    const rows = all.filter((r) => !r.sess.pinned && r.sess.section === sec.id);
+    ui.projects.append(sectionHead(sec, rows.length));
+    const list = sessionList(sortRows(rows), FA.sectionEmpty);
+    dropTarget(list, { section: sec.id, pinned: false });
+    ui.projects.append(list);
+  }
+
+  if (getSetting("sidebar.group") === "none") {
+    // No folders: every conversation not filed above, in one list.
+    const archivedPaths = new Set(archived.map((p) => p.path.toLowerCase()));
+    const rows = all.filter((r) => !filed(r.sess) && !archivedPaths.has(r.path.toLowerCase()));
+    const head = section(FA.allSessions, rows.length);
+    dropTarget(head, { section: "", pinned: false });
+    ui.projects.append(sessionList(sortRows(rows), FA.sessionsEmpty));
+  } else {
+    const unfiled = (proj) => ({
+      ...proj,
+      sessions: sortRows((proj.sessions ?? []).filter((s) => !filed(s))
+        .map((sess) => ({ sess, path: proj.path }))).map((r) => r.sess),
+    });
+    const pinned = active.filter((p) => p.pinned);
+    const rest = active.filter((p) => !p.pinned);
+    if (pinned.length) {
+      section(FA.pinnedProject, pinned.length);
+      for (const proj of pinned) ui.projects.append(projEl(unfiled(proj), projects));
+    }
+    const head = section(FA.projects, rest.length);
+    dropTarget(head, { section: "", pinned: false });
+    for (const proj of rest) ui.projects.append(projEl(unfiled(proj), projects));
+  }
 
   if (archived.length) {
     const head = document.createElement("button");
@@ -679,6 +731,183 @@ function renderProjects(projects) {
   if (focusedSession) {
     sessionButton(focusedSession)?.focus();
   }
+}
+
+/* --- the sidebar as a session manager (CLAUDE-2-REFERENCE.md §3 item 2) ----- */
+
+const titleOf = (sess) => sess.title || sess.preview || sess.session_id.slice(0, 8);
+
+/* `rows` are {sess, path}. «آخرین فعالیت» or «نام», the person's choice. */
+function sortRows(rows) {
+  const copy = [...rows];
+  if (getSetting("sidebar.sort") === "name") {
+    copy.sort((a, b) => titleOf(a.sess).localeCompare(titleOf(b.sess), "fa"));
+  } else {
+    copy.sort((a, b) => (b.sess.modified ?? 0) - (a.sess.modified ?? 0));
+  }
+  return copy;
+}
+
+/* A list of conversations from several folders: each row names its project,
+   because the list no longer does. */
+function sessionList(rows, empty = "") {
+  const ul = document.createElement("ul");
+  ul.className = "proj-sessions filed";
+  if (!rows.length && empty) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.setAttribute("dir", "auto");
+    li.textContent = empty;
+    ul.append(li);
+  }
+  for (const { sess, path } of rows) {
+    const isCurrent = path.toLowerCase() === currentCwd.toLowerCase()
+      && sess.session_id === currentSession;
+    ul.append(sessionRow(sess, path, isCurrent, { showProject: true }));
+  }
+  return ul;
+}
+
+async function sessionMeta(sessionId, changes) {
+  try {
+    await api("/api/session/meta", { session: sessionId, ...changes });
+  } catch (err) {
+    return;   // the row is unchanged, which is the truth
+  }
+  loadProjects();
+}
+
+async function sections(op, body) {
+  try {
+    await api("/api/sections", { op, ...body });
+  } catch (err) {
+    return;
+  }
+  loadProjects();
+}
+
+/* A section's heading: its name, its count, and its own ⋯ - rename in place,
+   move up or down, remove (which frees its conversations, deletes nothing). */
+function sectionHead(sec, n) {
+  const head = document.createElement("div");
+  head.className = "sec-head";
+  head.dataset.section = sec.id;
+  const title = document.createElement("h3");
+  title.className = "side-title";
+  const name = document.createElement("bdi");
+  name.setAttribute("dir", "auto");
+  name.textContent = sec.name;
+  title.append(name, countPill(n));
+  const at = lastSections.findIndex((s) => s.id === sec.id);
+  head.append(title, ...kebabMenu(() => [
+    {
+      icon: SVG.rename,
+      text: FA.renameSection,
+      key: "R",
+      sub: () => [{ field: { placeholder: FA.sectionNamePlaceholder, value: sec.name,
+                             run: (text) => sections("rename", { id: sec.id, name: text }) } }],
+    },
+    ...(at > 0 ? [{ icon: SVG.up, text: FA.sectionUp,
+                    run: () => sections("move", { id: sec.id, to: at - 1 }) }] : []),
+    ...(at < lastSections.length - 1 ? [{ icon: SVG.down, text: FA.sectionDown,
+                    run: () => sections("move", { id: sec.id, to: at + 1 }) }] : []),
+    null,
+    { icon: SVG.trash, text: FA.removeSection, danger: true, key: "Backspace",
+      run: () => sections("remove", { id: sec.id }) },
+  ]));
+  dropTarget(head, { section: sec.id, pinned: false });
+  return head;
+}
+
+/* Dropping a conversation row here files it: `changes` is what that means
+   ({section}, {pinned}). Drag is the shortcut; the row's «انتقال به بخش» menu
+   does the same thing for a keyboard or a touchpad. */
+const DRAG_TYPE = "application/x-pcg-session";
+
+function dropTarget(el, changes) {
+  el.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer?.types.includes(DRAG_TYPE)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    el.classList.add("drop-over");
+  });
+  el.addEventListener("dragleave", () => el.classList.remove("drop-over"));
+  el.addEventListener("drop", (e) => {
+    el.classList.remove("drop-over");
+    const sid = e.dataTransfer?.getData(DRAG_TYPE);
+    if (!sid) return;
+    e.preventDefault();
+    sessionMeta(sid, changes);
+  });
+}
+
+/* The view menu beside «گفتگوی تازه»: group by folder or not at all, sort by
+   last activity or by name, a new section, back to the defaults. */
+function viewMenuItems() {
+  const group = getSetting("sidebar.group");
+  const sort = getSetting("sidebar.sort");
+  const radio = (text, on, run) => ({ icon: on ? SVG.check : SVG.blank, text, checked: on, run });
+  return [
+    { note: FA.groupByTitle },
+    radio(FA.groupByFolder, group === "folder", () => setSetting("sidebar.group", "folder")),
+    radio(FA.groupByNone, group === "none", () => setSetting("sidebar.group", "none")),
+    null,
+    { note: FA.sortByTitle },
+    radio(FA.sortRecent, sort === "recent", () => setSetting("sidebar.sort", "recent")),
+    radio(FA.sortName, sort === "name", () => setSetting("sidebar.sort", "name")),
+    null,
+    {
+      icon: SVG.plus,
+      text: FA.newSection,
+      sub: () => [{ field: { placeholder: FA.sectionNamePlaceholder,
+                             run: (text) => sections("add", { name: text }) } }],
+    },
+    {
+      icon: SVG.blank,
+      text: FA.sidebarReset,
+      run: () => {
+        setSetting("sidebar.group", "folder");
+        setSetting("sidebar.sort", "recent");
+      },
+    },
+  ];
+}
+
+/* Alt+J: the next open conversation that is waiting on a person - the one
+   question a window with six conversations must answer in one key. Cycles, so
+   pressing it again moves on to the next one waiting. */
+export function nextWaiting() {
+  const waiting = openTabs.filter((t) => tabStatus(t.tab) === "waiting").map((t) => t.tab);
+  if (!waiting.length) return false;
+  const at = waiting.indexOf(openActive);
+  tabBridge?.switchTo(waiting[(at + 1) % waiting.length]);
+  return true;
+}
+
+/* Ctrl+1..9: the Nth open conversation, in the sidebar's order. */
+export function openTabAt(n) {
+  const entry = openTabs[n];
+  if (!entry) return false;
+  tabBridge?.switchTo(entry.tab);
+  return true;
+}
+
+/* What the Ctrl+K palette searches: every conversation the sidebar knows,
+   most recent first, with what opening one needs. */
+export function knownSessions() {
+  const rows = [];
+  for (const proj of lastProjects) {
+    for (const sess of proj.sessions ?? []) {
+      rows.push({ id: sess.session_id, title: titleOf(sess), preview: sess.preview || "",
+                  path: proj.path, project: displayName(proj.path),
+                  worktree: sess.worktree, modified: sess.modified ?? 0 });
+    }
+  }
+  return rows.sort((a, b) => b.modified - a.modified);
+}
+
+export function openSession(id, path, worktree) {
+  return resumeSession(id, path, worktree);
 }
 
 /* --- /resume: the keyboard in the session list (V2-PLAN §3.5, §8.11B) -------
@@ -940,9 +1169,10 @@ function startRename(top, head, proj) {
   });
 }
 
-function sessionRow(sess, projPath, isCurrent) {
+function sessionRow(sess, projPath, isCurrent, { showProject = false } = {}) {
   const li = document.createElement("li");
   li.dataset.current = String(isCurrent);
+  if (sess.unread) li.dataset.unread = "true";
   // Read back by renderProjects (focus survives a repaint) and by
   // focusSessions() below, which starts on the conversation you are in.
   li.dataset.session = sess.session_id;
@@ -967,6 +1197,14 @@ function sessionRow(sess, projPath, isCurrent) {
     dot.setAttribute("aria-label", FA.tabStatus[status]);
     dot.title = status === "idle" ? FA.sessionLive : FA.tabStatus[status];
     btn.append(dot);
+  } else if (sess.unread) {
+    // «خوانده‌نشده», set by hand from the menu: the person's own reminder to
+    // come back. Cleared by opening the conversation.
+    const dot = label("●", "sess-dot sess-unread");
+    dot.setAttribute("role", "img");
+    dot.setAttribute("aria-label", FA.sessionUnread);
+    dot.title = FA.sessionUnread;
+    btn.append(dot);
   }
   const preview = document.createElement("span");
   preview.className = "sess-preview";
@@ -981,14 +1219,26 @@ function sessionRow(sess, projPath, isCurrent) {
   // row lives under the repo, so the chip is the only thing that says the
   // conversation was not editing the repo's own checkout.
   if (sess.worktree) btn.append(worktreeChip(sess.worktree));
+  // In a pinned list or a section the folder is no longer the heading above.
+  if (showProject) btn.append(projectChip(projPath));
   const when = label(relWhen(sess.modified), "sess-when");
   when.dataset.t = String(sess.modified);
   when.title = whenLabel(sess.modified);
   btn.append(when);
   btn.addEventListener("click", () => {
+    if (sess.unread) sessionMeta(sess.session_id, { unread: false });
     if (liveTab) tabBridge?.switchTo(liveTab);
     else resumeSession(sess.session_id, projPath, sess.worktree);
   });
+  // Drag onto a section heading (or «سنجاق‌شده», or «پروژه‌ها») to file it.
+  btn.draggable = true;
+  btn.addEventListener("dragstart", (e) => {
+    hidePreview();
+    e.dataTransfer.setData(DRAG_TYPE, sess.session_id);
+    e.dataTransfer.effectAllowed = "move";
+    li.classList.add("dragging");
+  });
+  btn.addEventListener("dragend", () => li.classList.remove("dragging"));
 
   // One truncated line cannot tell two sessions apart; the card can.
   btn.addEventListener("mouseenter", () => schedulePreview(btn, sess, projPath));
@@ -1016,20 +1266,57 @@ function sessionRow(sess, projPath, isCurrent) {
       text: FA.viewSession,
       run: () => replaySession(sess.session_id, projPath, sess.worktree),
     },
+    null,
+    {
+      icon: sess.pinned ? SVG.unpin : SVG.pin,
+      text: sess.pinned ? FA.unpinSession : FA.pinSession,
+      key: "P",
+      run: () => sessionMeta(sess.session_id, { pinned: !sess.pinned }),
+    },
+    {
+      icon: SVG.unread,
+      text: sess.unread ? FA.markSessionRead : FA.markSessionUnread,
+      key: "U",
+      run: () => sessionMeta(sess.session_id, { unread: !sess.unread }),
+    },
     {
       icon: SVG.rename,
       text: FA.renameSession,
+      key: "R",
       run: () => startSessionRename(li, btn, sess, projPath),
     },
     {
       icon: SVG.copy,
       text: FA.copySessionId,
+      key: "C",
       run: () => copySessionId(sess.session_id),
+    },
+    {
+      icon: SVG.move,
+      text: FA.moveToSection,
+      key: "M",
+      sub: () => [
+        ...lastSections.map((sec) => ({
+          icon: sess.section === sec.id ? SVG.check : SVG.blank,
+          text: sec.name,
+          checked: sess.section === sec.id,
+          run: () => sessionMeta(sess.session_id, { section: sec.id, pinned: false }),
+        })),
+        ...(sess.section ? [{ icon: SVG.blank, text: FA.removeFromSection,
+                              run: () => sessionMeta(sess.session_id, { section: "" }) }] : []),
+        ...(lastSections.length ? [null] : []),
+        { note: FA.newSectionFor },
+        { field: { placeholder: FA.sectionNamePlaceholder,
+                   run: (text) => sections("add", { name: text, session: sess.session_id })
+                     .then(() => sess.pinned && sessionMeta(sess.session_id,
+                                                            { pinned: false })) } },
+      ],
     },
     ...(isCurrent ? [] : [null, {
       icon: SVG.trash,
       text: FA.deleteSession,
       danger: true,
+      key: "Backspace",
       run: async () => {
         await api("/api/session/delete",
           { session_id: sess.session_id, path: projPath,
@@ -1387,6 +1674,15 @@ function actionButton(svg, title) {
    live values - the model, the cost - so it is rebuilt on every open. A row
    menu passes a plain array and is built once, as before. `anchor` lets a
    caller open the menu under a button of its own instead of the ⋯ made here. */
+/* Three item shapes beyond the plain row (CLAUDE-2-REFERENCE.md §0, the
+   Desktop app's session menu):
+     key: "P"     a one-letter shortcut, drawn at the row's end and pressed
+                  while the menu is open. By `e.code` ("KeyP"), so a Persian
+                  layout presses the same physical key. "Backspace" too.
+     sub: () => [...]   the menu's content swaps to these rows, with a «بازگشت»
+                  row first - one popover, never a second one to place.
+     field: {placeholder, value?, run(text)}   a text field in the menu, Enter
+                  answers it. For «بخش تازه…»: a name typed where it is asked. */
 export function kebabMenu(items, anchor = null) {
   const btn = anchor ?? actionButton(SVG.dots, FA.moreActions);
   btn.classList.add("kebab-btn");   // the row's context menu opens THIS one
@@ -1394,12 +1690,55 @@ export function kebabMenu(items, anchor = null) {
   menu.className = "kebab-menu";
   menu.popover = "auto";
   const disarmers = [];
-  const build = () => {
+  const keyed = new Map();          // e.code -> the row it presses
+  const build = (list = null) => {
   menu.replaceChildren();
   disarmers.length = 0;
-  for (const item of (typeof items === "function" ? items() : items)) {
+  keyed.clear();
+  if (list) {
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "kebab-item kebab-back";
+    back.innerHTML = SVG.caret;
+    back.append(label(FA.menuBack));
+    back.addEventListener("click", () => {
+      build();
+      menu.querySelector("button")?.focus();
+    });
+    menu.append(back);
+  }
+  for (const item of list ?? (typeof items === "function" ? items() : items)) {
     if (!item) {
       menu.append(document.createElement("hr"));
+      continue;
+    }
+    if (item.field) {
+      const field = document.createElement("input");
+      field.type = "text";
+      field.className = "kebab-field";
+      field.setAttribute("dir", "auto");
+      field.maxLength = 40;
+      field.placeholder = item.field.placeholder;
+      field.value = item.field.value ?? "";
+      field.addEventListener("keydown", async (e) => {
+        e.stopPropagation();     // a letter typed here is not a menu key
+        if (e.key === "Escape") {
+          e.preventDefault();
+          menu.hidePopover();
+          return;
+        }
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        const text = field.value.trim();
+        if (!text) return;
+        menu.hidePopover();
+        try {
+          await item.field.run(text);
+        } catch (err) {
+          // the list reloads on the next event either way
+        }
+      });
+      menu.append(field);
       continue;
     }
     // A line of explanation where an action cannot be offered. Not a disabled
@@ -1414,9 +1753,22 @@ export function kebabMenu(items, anchor = null) {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "kebab-item" + (item.danger ? " danger" : "");
-    row.innerHTML = item.icon;
+    row.innerHTML = item.icon ?? "";
+    if (item.checked !== undefined) {
+      row.setAttribute("role", "menuitemradio");
+      row.setAttribute("aria-checked", String(!!item.checked));
+    }
     const text = label(item.text);
     row.append(text);
+    if (item.sub) row.append(label("‹", "kebab-more"));
+    if (item.key) {
+      // Drawn by CSS from the attribute (.kebab-item[data-key]::after), LTR
+      // and isolated - so the row's text is still exactly its words, which is
+      // what a screen reader announces and what the gates look rows up by.
+      row.dataset.key = item.key === "Backspace" ? "⌫" : item.key;
+      row.setAttribute("aria-keyshortcuts", item.key);
+      keyed.set(item.key === "Backspace" ? "Backspace" : "Key" + item.key, row);
+    }
 
     // Arming swaps the LABEL and keeps the row: a rebuilt row loses its icon,
     // and — the actual defect — nothing ever put it back, so a menu reopened
@@ -1428,6 +1780,11 @@ export function kebabMenu(items, anchor = null) {
     });
 
     row.addEventListener("click", async () => {
+      if (item.sub) {
+        build(item.sub());
+        (menu.querySelector(".kebab-field") ?? menu.querySelector("button"))?.focus();
+        return;
+      }
       // Destructive actions arm on the first click and fire on the second.
       // A confirm() would be an LTR browser modal, outside this app's RTL
       // discipline, and it would put the question away from the eye.
@@ -1448,10 +1805,31 @@ export function kebabMenu(items, anchor = null) {
   };
   build();
 
+  // The one-letter keys, and arrows between rows: the menu is a list the
+  // keyboard can walk, the way the Desktop app's is.
+  menu.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const row = keyed.get(e.code);
+    if (row) {
+      e.preventDefault();
+      e.stopPropagation();
+      row.click();
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const rows = [...menu.querySelectorAll("button.kebab-item, .kebab-field")];
+      if (!rows.length) return;
+      const at = rows.indexOf(document.activeElement);
+      const next = rows[(at + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length];
+      e.preventDefault();
+      next.focus();
+    }
+  });
+
   btn.addEventListener("click", (e) => {
     e.stopPropagation();   // the row underneath must not also activate
     const rect = btn.getBoundingClientRect();
-    if (typeof items === "function") build();
+    build();               // a submenu left open last time starts at the top
     for (const disarm of disarmers) disarm();
     menu.showPopover();
     // Measured only once it is in the top layer, so a menu near the bottom
@@ -1477,6 +1855,9 @@ export function kebabMenu(items, anchor = null) {
     // side lands 8px in rather than off-screen.
     menu.style.left = Math.max(8, Math.min(cssPx(rect.right) - width,
                                            cssPx(innerWidth) - width - 8)) + "px";
+    // Into the menu, so its letters and arrows reach it; `preventScroll`
+    // because a sidebar row near the bottom must not jump.
+    menu.querySelector("button.kebab-item")?.focus({ preventScroll: true });
   });
 
   return [btn, menu];
@@ -1756,16 +2137,39 @@ async function switchProject(folder, worktree) {
     setCurrentSession(null);
     setChrome(data.cwd);
     refreshProjects();
+    return data.tab;
   } catch (err) {
     reportOpenFailure(err);
   }
+  return null;
 }
 
 /* One more conversation in the folder the keyboard is in, no page: `/clear`
-   and the context notice's «گفتگوی تازه» (js/composer.js). */
+   and the context notice's «گفتگوی تازه» (js/composer.js).
+
+   Undo clear (CLAUDE-2-REFERENCE.md §3 item 6, the Desktop app's): `/clear`
+   never closed the conversation it was typed in - that one is still open in
+   its own tab - so «برگرداندن» closes the fresh one and goes back. Offered as
+   a line in the fresh conversation, which is where the person is looking. */
 export function newChatHere() {
   if (!currentCwd) return false;
-  switchProject(currentCwd);
+  const from = { tab: openActive, session: currentSession, path: currentCwd };
+  switchProject(currentCwd).then((tab) => {
+    if (!tab || !from.tab || tabBridge?.active?.() !== tab) return;
+    const row = bubble("meta", "");
+    row.classList.add("undo-clear");
+    const undo = document.createElement("button");
+    undo.type = "button";
+    undo.className = "sp-link";
+    undo.textContent = FA.undoClear;
+    undo.addEventListener("click", async () => {
+      undo.disabled = true;
+      if (openTabs.some((t) => t.tab === from.tab)) await tabBridge?.switchTo(from.tab);
+      else if (from.session) await resumeSession(from.session, from.path);
+      tabBridge?.close(tab);
+    });
+    row.append(label(FA.clearDone + " "), undo);
+  });
   return true;
 }
 
@@ -1867,6 +2271,8 @@ export function initChrome() {
     // rules and the markup's shape, and is never shown.
     document.getElementById("projects-title").hidden = true;
     document.getElementById("btn-help-label").textContent = FA.help;
+    const settingsLabel = document.getElementById("btn-settings-label");
+    if (settingsLabel) settingsLabel.textContent = FA.settingsTitle;
     // The help page is served, so it needs the token like every other request.
     document.getElementById("btn-help").href =
       "/static/help.html?t=" + encodeURIComponent(token);
@@ -1882,7 +2288,7 @@ export function initChrome() {
     // browser's own.
     document.getElementById("sidebar").addEventListener("contextmenu", (e) => {
       const row = e.target instanceof Element
-        ? e.target.closest(".proj-top, .proj-sessions li") : null;
+        ? e.target.closest(".proj-top, .proj-sessions li, .sec-head") : null;
       const btn = row?.querySelector(".kebab-btn");
       if (!btn) return;
       e.preventDefault();
@@ -1891,6 +2297,18 @@ export function initChrome() {
 
     // `/resume` moves the keyboard here; these are the keys it then has.
     ui.projects.addEventListener("keydown", sessionKeys);
+
+    // The view menu (group, sort, a new section) beside «گفتگوی تازه».
+    const viewBtn = document.getElementById("btn-sideview");
+    if (viewBtn) {
+      viewBtn.title = FA.sidebarView;
+      viewBtn.setAttribute("aria-label", FA.sidebarView);
+      viewBtn.after(kebabMenu(viewMenuItems, viewBtn)[1]);
+    }
+    // Both choices repaint from what /api/projects already answered.
+    for (const key of ["sidebar.group", "sidebar.sort"]) {
+      onSetting(key, () => renderProjects(lastProjects));
+    }
 
     loadProjects();
   }

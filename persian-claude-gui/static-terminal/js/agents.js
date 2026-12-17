@@ -162,7 +162,7 @@ function paint() {
      the other direction below (`body.busy`, written by composer.js setBusy). */
   document.body.classList.toggle("agents-running", running.length > 0);
   setRunningTasks(running.length);
-  if (panel) paintPanel();
+  if (panel || docked) paintPanel();
   paintStrip(el, running);
   tick();
 }
@@ -233,7 +233,7 @@ export function noteTaskProgress(ev) {
     lastTool: ev.last_tool_name ?? was.lastTool,
     description: ev.description ?? was.description,
   });
-  if (panel) paintPanel();
+  if (panel || docked) paintPanel();
   if (strip && !strip.hidden) paintStrip(strip, registry.filter((a) => a.status === "running"));
 }
 
@@ -321,16 +321,48 @@ async function stopTask(agent, button) {
   refreshAgents();
 }
 
+/* The side panel's «کارهای پس‌زمینه» tab (js/sidepanel.js) lends a body of
+   its own; the list is painted there as well as in the popover, from the one
+   registry. `null` takes it back. */
+let docked = null;
+
+export function dockTasks(body) {
+  docked = body ?? null;
+  if (docked) {
+    paintTasks(docked);
+    refreshAgents();
+  }
+}
+
 function paintPanel() {
-  if (!panel) return;
+  if (panel) paintTasks(panel.body);
+  if (docked?.isConnected) paintTasks(docked);
+}
+
+/* «توقف»، when the setting says so, also stops this conversation's background
+   tasks (CLAUDE-2-REFERENCE.md §3 item 6; the Desktop app's Stop does). The
+   registry is the FOCUSED conversation's (refreshAgents is gated on it), so
+   it is only touched when the stop was that conversation's. */
+export function stopAllTasks(tab) {
+  if (tab !== state.tab) return 0;
+  const running = registry.filter((a) => a.status === "running");
+  for (const agent of running) {
+    api("/api/control", { tab, subtype: "stop_task", params: { task_id: agent.id } })
+      .catch(() => {});
+  }
+  if (running.length) refreshAgents();
+  return running.length;
+}
+
+function paintTasks(body) {
   const running = registry.filter((a) => a.status === "running");
   const finished = registry.filter((a) => a.status !== "running" && !cleared.has(a.id));
-  const focusedId = panel.body.contains(document.activeElement)
+  const focusedId = body.contains(document.activeElement)
     ? document.activeElement.closest("[data-agent-id]")?.dataset.agentId : null;
-  panel.body.replaceChildren();
-  panel.body.append(label(FA.tasksRunning, "tk-section"));
-  if (running.length) for (const a of running) panel.body.append(taskCard(a));
-  else panel.body.append(label(FA.tasksNone, "tk-empty"));
+  body.replaceChildren();
+  body.append(label(FA.tasksRunning, "tk-section"));
+  if (running.length) for (const a of running) body.append(taskCard(a));
+  else body.append(label(FA.tasksNone, "tk-empty"));
   if (finished.length) {
     const row = document.createElement("div");
     row.className = "tk-finished-row";
@@ -350,11 +382,11 @@ function paintPanel() {
       paintPanel();
     });
     row.append(toggle, wipe);
-    panel.body.append(row);
-    if (showHistory) for (const a of finished) panel.body.append(taskCard(a));
+    body.append(row);
+    if (showHistory) for (const a of finished) body.append(taskCard(a));
   }
   if (focusedId) {
-    panel.body.querySelector(`[data-agent-id="${CSS.escape(focusedId)}"] button`)?.focus();
+    body.querySelector(`[data-agent-id="${CSS.escape(focusedId)}"] button`)?.focus();
   }
 }
 

@@ -33,15 +33,18 @@ export function makeChanges(cell, { touched }) {
   back.addEventListener("click", close);
   const title = label("", "ch-title");
   title.setAttribute("dir", "auto");
+  const view = changesView({
+    tab: () => cell.tab ?? "",
+    touched,
+    onTitle: (text) => { title.textContent = text; },
+  });
   const refresh = document.createElement("button");
   refresh.type = "button";
   refresh.className = "ch-refresh";
   refresh.textContent = FA.chRefresh;
-  refresh.addEventListener("click", load);
+  refresh.addEventListener("click", view.load);
   head.append(back, title, refresh);
-  const body = document.createElement("div");
-  body.className = "ch-body";
-  root.append(head, body);
+  root.append(head, view.el);
   root.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -57,7 +60,7 @@ export function makeChanges(cell, { touched }) {
   function open() {
     root.hidden = false;
     cell.root.classList.add("changes-open");
-    load();
+    view.load();
     back.focus();
   }
 
@@ -68,6 +71,17 @@ export function makeChanges(cell, { touched }) {
     cell.composer?.focus?.();
   }
 
+  return { open, close, isOpen, refresh: view.load };
+}
+
+/* The listing itself, without the pane's header: the pane's panel above and
+   the side panel's «تغییرات» tab (js/sidepanel.js) both draw this. `tab()` and
+   `touched()` are asked at load time - the side panel follows whichever pane
+   has the keyboard. */
+export function changesView({ tab, touched, onTitle = () => {} }) {
+  const body = document.createElement("div");
+  body.className = "ch-body";
+
   function say(text) {
     const p = label(text, "ch-state");
     p.setAttribute("dir", "auto");
@@ -75,11 +89,12 @@ export function makeChanges(cell, { touched }) {
   }
 
   async function load() {
-    title.textContent = FA.chTitle;
+    onTitle(FA.chTitle);
+    if (!tab()) return say(FA.actNoConversation);
     say(FA.chLoading);
     let data;
     try {
-      data = await api("/api/changes?tab=" + encodeURIComponent(cell.tab ?? ""));
+      data = await api("/api/changes?tab=" + encodeURIComponent(tab()));
     } catch (err) {
       say(FA.chFailed);
       return;
@@ -87,7 +102,7 @@ export function makeChanges(cell, { touched }) {
     if (data.state === "no-git") return say(FA.chNoGit);
     if (data.state === "no-repo") return say(FA.chNoRepo);
     const files = data.files ?? [];
-    title.textContent = FA.chTitleCount.replace("{n}", files.length.toLocaleString("fa-IR"));
+    onTitle(FA.chTitleCount.replace("{n}", files.length.toLocaleString("fa-IR")));
     if (!files.length) return say(FA.chNone);
     const mine = mineOf(files, data.root, touched());
     const group = (name, list, openNow) => {
@@ -125,6 +140,7 @@ export function makeChanges(cell, { touched }) {
     stat.append(label(`+${file.add}`, "d-add"), label(`−${file.del}`, "d-del"));
     sum.append(chip, pathEl(file.path), stat);
     box.append(sum);
+    const asked = tab();
     let loaded = false;
     box.addEventListener("toggle", async () => {
       if (!box.open || loaded) return;
@@ -133,7 +149,7 @@ export function makeChanges(cell, { touched }) {
       box.append(wait);
       let data;
       try {
-        data = await api("/api/changes?tab=" + encodeURIComponent(cell.tab ?? "")
+        data = await api("/api/changes?tab=" + encodeURIComponent(asked)
                          + "&file=" + encodeURIComponent(file.path));
       } catch (err) {
         wait.textContent = FA.chFailed;
@@ -149,7 +165,7 @@ export function makeChanges(cell, { touched }) {
     return box;
   }
 
-  return { open, close, isOpen, refresh: load };
+  return { el: body, load };
 }
 
 /* Which listed paths this conversation touched. `touched` holds the paths the

@@ -86,6 +86,15 @@
       <path d="M12 5v14M4 12h8"/>
     </svg>
   </button>
+  <!-- THE SIDEBAR'S VIEW (CLAUDE-2-REFERENCE.md §3 item 2): group by folder or
+       not, sort by activity or name, a new section. Its menu is built by
+       js/chrome.js (viewMenuItems); its name comes from strings.fa.js. -->
+  <button type="button" id="btn-sideview" class="layout-btn">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+         stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+      <path d="M4 7h16M7 12h10M10 17h4"/>
+    </svg>
+  </button>
   </div>
 
   <!-- Search over every conversation's name and first prompt (js/chrome.js
@@ -131,6 +140,15 @@
       </svg>
       <span id="btn-lock-label"></span>
     </button>
+    <button id="btn-settings" class="side-item" type="button">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 7h10M18 7h2M4 17h4M12 17h8"/>
+        <circle cx="16" cy="7" r="2"/>
+        <circle cx="10" cy="17" r="2"/>
+      </svg>
+      <span id="btn-settings-label"></span>
+    </button>
     <a id="btn-help" class="side-item" href="/static/help.html" target="_blank" rel="noopener">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
            stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -168,6 +186,10 @@
   <!-- The new-session page; js/newsession.js fills it.
        While it is open #grid is hidden, never destroyed. -->
   <section id="new-session" class="ns" hidden></section>
+  <!-- The settings page and its shortcuts list; js/settingspage.js fills it.
+       Ctrl+, / Ctrl+/ or the sidebar's «تنظیمات». Over the grid, never
+       destroying it, like the new-session page above. -->
+  <section id="settings-page" class="ns" hidden></section>
 </div>
 
 <!-- THE ACTIVITY PANEL (js/activity.js, CLAUDE-2-REFERENCE.md): the window's
@@ -175,6 +197,11 @@
      focused pane: its folder and branch, the files it wrote, git's changes.
      Alt+A, or the panel button in a pane's header. -->
 <aside id="activity" hidden></aside>
+
+<!-- THE SIDE PANEL (js/sidepanel.js): one more column past the Activity
+     panel, tabbed - changes, saved side chats (`/btw`), background tasks.
+     Alt+. or the panel button in a pane's header. -->
+<aside id="sidepanel" hidden></aside>
 
 <template id="cell-tpl">
   <section class="cell">

@@ -19,6 +19,7 @@ import { openPlus, openUsage, openPalette, paletteGroups } from "./bar.js";
 import { runWindowCommand } from "./commands.js";
 import { newChatHere } from "./chrome.js";
 import { cssPx } from "./prefs.js";
+import { getSetting } from "./settings.js";
 
 const FA = window.STRINGS;
 
@@ -1513,6 +1514,16 @@ export function makeComposer(root, cell) {
         input.setRangeText("\u200C", selectionStart, selectionEnd, "end");
         return;
       }
+      // «Enter خط تازه» (the settings page, keys.enterNewline; the Desktop
+      // app's "Enter starts a new line"): plain Enter is the textarea's own
+      // newline, Ctrl+Enter sends, Ctrl+Shift+Enter holds it for later.
+      if (e.key === "Enter" && getSetting("keys.enterNewline") && !e.altKey) {
+        if (!e.ctrlKey) return;                     // the browser breaks the line
+        e.preventDefault();
+        if (e.shiftKey && busy) holdForLater();
+        else composer.requestSubmit();
+        return;
+      }
       // Ctrl+Enter mid-turn: the site's «Queue for later» — hold it until the
       // turn is over rather than folding it into the one that is running.
       if (e.key === "Enter" && e.ctrlKey && !e.shiftKey && busy) {
@@ -1638,6 +1649,9 @@ export function makeComposer(root, cell) {
       } finally {
         stopBtn.disabled = false;
       }
+      // Heard by app.js, which owns the setting and the background-task list
+      // (agents.js stopAllTasks): an event, so no new import edge in the cycle.
+      window.dispatchEvent(new CustomEvent("pcg:stopped", { detail: { tab: cell.tab } }));
     });
 
     /* The two DOCUMENT-level chords this file used to bind — Esc (stop the
