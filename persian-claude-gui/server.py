@@ -3598,7 +3598,22 @@ def list_changes(cwd: Path) -> dict:
             text = _text_lines(root_path / f["path"])
             f["add"] = len(text) if text is not None else 0
     return {"state": "ok", "root": root, "files": files,
+            "branch": _git_branch(git, cwd),
             "truncated": len(files) >= CHANGES_MAX_FILES}
+
+
+def _git_branch(git: str, cwd: Path) -> str:
+    """The checked-out branch, or the short commit when HEAD is detached, or ""
+    when neither answers (the Activity panel then leaves the row out). The
+    symbolic ref also names the branch of a repository with no commit yet,
+    where `rev-parse` has nothing to point at."""
+    ref = _git(git, cwd, "symbolic-ref", "--short", "-q", "HEAD")
+    if ref is not None and ref.returncode == 0 and ref.stdout.strip():
+        return ref.stdout.strip()
+    sha = _git(git, cwd, "rev-parse", "--short", "HEAD")
+    if sha is not None and sha.returncode == 0:
+        return sha.stdout.strip()
+    return ""
 
 
 def file_changes(cwd: Path, name: str) -> tuple[int, dict]:
@@ -6726,7 +6741,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             listing = list_changes(session.history_cwd)
             if params.get("summary", [""])[0] == "1" and listing["state"] == "ok":
-                listing = {"state": "ok", "count": len(listing["files"])}
+                # The state line wants the count; the Activity panel also the
+                # branch and the line totals.
+                files = listing["files"]
+                listing = {"state": "ok", "count": len(files),
+                           "branch": listing["branch"],
+                           "add": sum(f["add"] for f in files),
+                           "del": sum(f["del"] for f in files)}
             self._send_json(HTTPStatus.OK, listing)
         elif parsed.path == "/api/files":
             # `@` completion, through the CLI's own index (§5.11). The empty

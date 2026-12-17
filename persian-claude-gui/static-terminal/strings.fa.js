@@ -227,6 +227,20 @@ window.FA = {
   chMine: "تغییرات این گفتگو",
   chOther: "تغییرات دیگر در این پوشه",
   chAll: "تغییرات این پوشه",
+  /* The Activity panel (js/activity.js): the window's column about the
+     focused pane. */
+  actTitle: "فعالیت",
+  actClose: "بستن پنل فعالیت",
+  actEnv: "محیط کار",
+  actNoConversation: "گفتگویی در این قاب باز نیست.",
+  actFolder: "پوشه",
+  actNoFolder: "هنوز پوشه‌ای ندارد",
+  actBranch: "شاخه",
+  actOutputs: "فایل‌هایی که این گفتگو نوشت",
+  actNoOutputs: "این گفتگو هنوز فایلی ننوشته است.",
+  actOpenChanges: "نمایش در پنل تغییرات",
+  actChanges: "تغییرات پوشه",
+  actChangedFiles: "{n} فایل تغییر کرده",
   chStatus: {
     M: "تغییر کرده",
     A: "افزوده شده",
@@ -395,6 +409,8 @@ window.FA = {
   paneCost: "هزینهٔ این گفتگو: {cost}",
   paneBranch: "شاخهٔ تازه از این گفتگو",
   paneCloseChat: "بستن گفتگو",
+  paneActivity: "پنل فعالیت (Alt+A)",
+  paneActivityHide: "بستن پنل فعالیت",
   // Empty states (§D5): a pane with nothing in it, and a window with nothing open.
   paneEmpty: "این قاب خالی است.",
   paneEmptyBtn: "باز کردن گفتگو اینجا",

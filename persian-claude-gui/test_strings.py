@@ -99,6 +99,7 @@ ALLOWED_LATIN = {
     # keys and chords
     "ctrl", "shift", "alt", "tab", "esc", "enter", "space", "backspace",
     "o", "r", "g", "l", "t", "p", "v", "j", "x",
+    "a",   # alt+a, the Activity panel (js/activity.js)
     # names
     "claude", "code", "anthropic", "json", "md",
     # the protocol's own name, as the user's config and the CLI's /mcp spell it

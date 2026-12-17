@@ -68,6 +68,7 @@ import { closeDiff } from "./marks.js";
 import { initNewSession, openNewSession, newSessionOpen } from "./newsession.js";
 import { initNotices, pushNotice, markRead, togglePanel } from "./notices.js";
 import { makeChanges } from "./changes.js";
+import { makeActivity } from "./activity.js";
 import { initZoom, readPref, writePref, cssPx } from "./prefs.js";
 import { initFocus } from "./focus.js";
 import { initLogin } from "./login.js";
@@ -76,6 +77,10 @@ import { initHosts } from "./hosts.js";
 import { lockGate, initLockEntry } from "./lock.js";
 
 const FA = window.STRINGS;
+
+// The Activity panel (initActivity below). Up here, not beside it: paintTabs()
+// reads it, and a `let` read before its line runs is a TDZ crash.
+let activity = null;
 
 /* The app lock (lock.js, wiki/app-lock.md). A locked page builds nothing
    below this line until the password is given -- and its server answers no
@@ -207,6 +212,11 @@ function initPaneHeader(cell) {
     el.setAttribute("aria-label", text);
   };
   name(menuBtn, FA.paneMenu);
+  name(q("pane-activity"), FA.paneActivity);
+  q("pane-activity").addEventListener("click", () => {
+    focusCell(cells.indexOf(cell));   // the panel describes the focused pane
+    activity?.toggle();
+  });
   name(q("pane-zoom"), FA.paneZoom);
   name(q("pane-vzoom"), FA.paneZoomV);
   name(q("pane-close"), FA.paneClose);
@@ -238,6 +248,8 @@ function paneMenuItems(cell) {
   if (cells.length > 1) items.push({ icon: "", text: FA.paneEqualize, run: () => equalize() });
   items.push(null,
     { icon: "", text: FA.paneChanges, run: () => cell.changes.open() },
+    { icon: "", text: activity?.isOpen() ? FA.paneActivityHide : FA.paneActivity,
+      run: () => { focusCell(cells.indexOf(cell)); activity?.toggle(); } },
     { icon: "", text: FA.paneBranch, run: () => runWindowCommand("branch", "", cell) });
   if (s.sessionId) {
     items.push({ icon: "", text: FA.copySessionId, run: () => copySessionId(s.sessionId) });
@@ -831,6 +843,7 @@ function noteTabEvent(ev, tab) {
 function countChanges(tab) {
   api("/api/changes?summary=1&tab=" + encodeURIComponent(tab))
     .then((data) => {
+      activity?.summary(tab, data);
       if (data.state !== "ok") return;
       renderInTab(tab, () => setStatus({ changes: data.count }));
       const cell = cellOf(tab);
@@ -880,6 +893,26 @@ function tabFacts() {
 
 function paintTabs() {
   setOpenTabs(tabList, focusedTab(), tabFacts());
+  activity?.paint();   // the focused pane, a settled turn: both reach here
+}
+
+/* THE ACTIVITY PANEL (activity.js, CLAUDE-2-REFERENCE.md): one per window,
+   about the focused pane. `activity` is declared at the top of this file
+   (a paint can come before this line is reached); everything that calls into
+   it says `activity?.`, so a paint before boot is a no-op. */
+function initActivity() {
+  activity = makeActivity(document.getElementById("activity"), {
+    current: () => {
+      const cell = focusedCell();
+      return {
+        cell,
+        tab: cell?.tab || "",
+        cwd: cell?.cwd || state?.status?.cwd || "",
+        // `state` IS the focused pane's scope (see the note above scopeOf).
+        touched: [...(state?.touched ?? [])],
+      };
+    },
+  });
 }
 
 /* --- switching --------------------------------------------------------------
@@ -1543,6 +1576,7 @@ cells[0].root.classList?.add("focused");
 // Boot with the column on screen and no conversation in it: what loadTabs()
 // replaces a moment from now.
 state.cell = cells[0];
+initActivity();   // after the first column: it reopens if it was open
 
 initAgents();
 // Ctrl+O, the TUI's transcript mode: one key that opens every tool result in
@@ -1660,9 +1694,10 @@ const PANE_KEYS = {
   Equal: () => equalize(),
   KeyN: () => (newSessionOpen() ? null : openNewSession()),
   KeyB: () => togglePanel(),
+  KeyA: () => activity?.toggle(),
 };
 // Keys that mean something with one pane too (the rest move between panes).
-const SOLO_KEYS = new Set(["KeyN", "KeyB"]);
+const SOLO_KEYS = new Set(["KeyN", "KeyB", "KeyA"]);
 
 document.addEventListener("keydown", (e) => {
   if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;

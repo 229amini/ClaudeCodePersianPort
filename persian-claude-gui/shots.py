@@ -58,7 +58,7 @@ SCENES = ("home", "conversation", "panes3", "panes4", "permission", "question", 
           "newsession-pair", "bell", "changes", "layout", "queue",
           "bar-model", "bar-slash", "bar-mode", "bar-usage", "bar-plus", "marks", "tasks", "lw0",
           "search", "bar-style", "bar-switch", "audit", "ctx", "idle", "beforeafter", "accounts", "wall",
-          "servers", "servers-add", "search-text")
+          "servers", "servers-add", "search-text", "activity")
 
 FALLBACK_STYLE_LABELS = [
     {"id": "frugal-concise", "title": "کار روزمره",
@@ -522,6 +522,26 @@ async function run() {
     APP.cells[0].changes.open();
     await sleep(120);
     document.querySelector(".ch-file").open = true;
+    return;
+  }
+  if (SCENE === "activity") {
+    // The Activity panel (js/activity.js), opened the way a person does: Alt+A.
+    useTabs([TABS[0]], "t1");
+    APP.applyTabs({tabs: [TABS[0]], active: "t1"});
+    await sleep(60);
+    status("t1", TABS[0].cwd);
+    turn("t1", 1);
+    const real = window.fetch;
+    window.fetch = (url, opts) => {
+      const u = String(url);
+      if (!u.startsWith("/api/changes")) return real(url, opts);
+      const body = {state: "ok", count: 4, branch: "redesign/vscode-webview", add: 211, del: 18};
+      return Promise.resolve(new Response(JSON.stringify(body),
+        {headers: {"Content-Type": "application/json"}}));
+    };
+    document.dispatchEvent(new KeyboardEvent("keydown",
+      {altKey: true, code: "KeyA", key: "a", bubbles: true}));
+    await sleep(120);
     return;
   }
   if (SCENE === "bar-style") {
