@@ -16,15 +16,18 @@
    «باز کردن» opens the server as a tab along the top of this window
    (hosts.js); «پنجرهٔ جدا» is the window of its own it always had.
 
+   «قفل» on a row is that server's tab lock (lock.js, wiki/app-lock.md).
+
    ONE FILE, BOTH EDITIONS: static/js/servers.js and static-terminal/js/
-   servers.js are byte-identical. It imports only api.js, login.js and
-   hosts.js.
+   servers.js are byte-identical. It imports only api.js, login.js,
+   hosts.js and lock.js.
    ========================================================================= */
 "use strict";
 
 import { api, token, remote } from "./api.js";
 import { openLogin } from "./login.js";
 import { openInTab } from "./hosts.js";
+import { openLockSheet } from "./lock.js";
 
 const FA = window.STRINGS;
 let sheet = null;
@@ -171,8 +174,12 @@ function serverRow(s, localVersion, err) {
       drop.disabled = false;
     }
   }, "ghost");
-  for (const b of [winBtn, edit, drop, closeBtn]) b.setAttribute("aria-label", b.textContent + " " + s.name);
-  acts.append(openBtn, winBtn, closeBtn, edit, drop);
+  const lockBtn = button(s.lock ? FA.srvLockOn : FA.srvLock, () => {
+    sheet.close();
+    openLockSheet(s.target, s.name);
+  }, "ghost");
+  for (const b of [winBtn, edit, drop, closeBtn, lockBtn]) b.setAttribute("aria-label", b.textContent + " " + s.name);
+  acts.append(openBtn, winBtn, closeBtn, edit, lockBtn, drop);
   const row = el("li", { className: "server-row" }, name, acts);
 
   /* The server's own facts: installed? which version? reachable? */

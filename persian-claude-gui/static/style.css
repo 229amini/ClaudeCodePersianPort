@@ -3891,7 +3891,7 @@ body.focus-view .log > .focus-head:not(.focus-open) > summary::after {
 .wall-accounts .path { padding-block: 0; }
 
 /* Linux servers (servers.js): the sign-in sheet's shape, wider for the rows. */
-#servers {
+#servers, #lock-sheet {
   inline-size: min(36rem, calc(100vw - 32px));
   max-block-size: calc(100vh - 32px);
   padding: 16px;
@@ -3901,11 +3901,11 @@ body.focus-view .log > .focus-head:not(.focus-open) > summary::after {
   color: var(--fg);
   box-shadow: 0 18px 50px rgb(0 0 0 / .5);
 }
-#servers::backdrop { background: rgb(0 0 0 / .45); }
-#servers h2 { margin: 0 0 12px; font-size: 14px; font-weight: 500; }
-#servers p { margin: 0 0 8px; line-height: 1.6; }
-#servers .meta { color: var(--fg-muted); }
-#servers menu {
+#servers::backdrop, #lock-sheet::backdrop { background: rgb(0 0 0 / .45); }
+#servers h2, #lock-sheet h2 { margin: 0 0 12px; font-size: 14px; font-weight: 500; }
+#servers p, #lock-sheet p { margin: 0 0 8px; line-height: 1.6; }
+#servers .meta, #lock-sheet .meta { color: var(--fg-muted); }
+#servers menu, #lock-sheet menu {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
@@ -3935,7 +3935,7 @@ body.focus-view .log > .focus-head:not(.focus-open) > summary::after {
 /* The display name is prose, not a token: the app's own face. */
 .server-field .login-code[dir="auto"] { font-family: inherit; }
 /* A text-only action inside a sentence ("نصب روی سرور", "به‌روزرسانی"). */
-#servers button.link {
+#servers button.link, .lock-box button.link {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
@@ -4080,3 +4080,69 @@ button.side-item { inline-size: 100%; border: 0; background: none; font-family: 
 }
 .host-note p { margin: 0; }
 body.app.hosted { padding-block-start: var(--hosts-h); }
+
+/* The app lock (js/lock.js, wiki/app-lock.md). The screen sits under the tab
+   strip and under a server tab's frame (z 30), so the other tabs keep
+   working; everything else in <body> is hidden while it is up, whatever its
+   own z-index (body.pcg-locked). The curtain is a popover: the top layer,
+   over everything, the moment the window loses the focus. */
+.lock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--fg);
+}
+body.hosted > .lock-screen { inset-block-start: var(--hosts-h); }
+.host-pane > .lock-screen { position: absolute; z-index: auto; }
+body.pcg-locked > :not(#hosts):not(#host-frames):not(#lock-screen):not(#lock-curtain) {
+  visibility: hidden !important;
+}
+.lock-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  inline-size: min(360px, 100%);
+  text-align: center;
+}
+.lock-box h2 { margin: 0; font-size: 16px; }
+.lock-box p { margin: 0; }
+.lock-box .login-row { inline-size: 100%; }
+.lock-box .login-row input { flex: 1; min-inline-size: 0; }
+.lock-fields { display: flex; flex-direction: column; gap: 12px; inline-size: 100%; text-align: start; }
+.lock-fields menu,
+.lock-box menu { display: flex; gap: 8px; justify-content: center; margin: 0; padding: 0; }
+.lock-icon { display: inline-flex; color: var(--fg-muted); }
+.lock-note { font-size: 12px; }
+.lock-code {
+  display: block;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 16px;
+  user-select: all;
+}
+#lock-curtain {
+  position: fixed;
+  inset: 0;
+  inline-size: auto;
+  block-size: auto;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--fg-muted);
+  place-items: center;
+}
+#lock-curtain:popover-open { display: grid; }
+.host-dot.locked { background: var(--fg-muted); }
+.host-lock { display: inline-flex; align-items: center; justify-content: center; }
+.host-wrap:not(.on):not(:hover) .host-lock { visibility: hidden; }

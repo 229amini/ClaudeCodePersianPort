@@ -73,8 +73,21 @@ import { initFocus } from "./focus.js";
 import { initLogin } from "./login.js";
 import { initSideFoot } from "./servers.js";
 import { initHosts } from "./hosts.js";
+import { lockGate, initLockEntry } from "./lock.js";
 
 const FA = window.STRINGS;
+
+/* The app lock (lock.js, wiki/app-lock.md). A locked page builds nothing
+   below this line until the password is given -- and its server answers no
+   data route meanwhile anyway. The tab strip comes up first: the other tabs
+   keep working while this one is locked. */
+initHosts();
+// Awaited only when the server said "locked" as it served this page: an
+// unlocked page boots in one go, as it always has (other module scripts on
+// the page -- the gates' probes -- see a built page). If it locks in between,
+// lockGate() reloads into the gate.
+if (document.documentElement.dataset.locked === "1") await lockGate(true);
+else lockGate(false);
 
 // Reused by history replay and by spec-test.html, so the acceptance tests
 // exercise the shipping code path rather than a copy of it.
@@ -1489,7 +1502,7 @@ initZoom();
 initFocus();   // pcg-ahh.5: Focus view, the window's own preference   // §D13: does nothing unless ZOOM_MODE (prefs.js) says "css"
 initLogin();   // nobody signed in: the sign-in sheet before the first message
 initSideFoot();   // «حساب‌ها» and «سرورها» in the sidebar foot
-initHosts();      // servers as tabs along the top (hosts.js)
+initLockEntry();  // «قفل» in the sidebar foot (lock.js); the tab strip came up before the gate
 
 /* --- transport ------------------------------------------------------------ */
 

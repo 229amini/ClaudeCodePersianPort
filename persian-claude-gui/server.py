@@ -34,6 +34,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import uuid
 from http import HTTPStatus
 from http.cookies import SimpleCookie
@@ -479,6 +480,297 @@ def persistent_token() -> str:
     with os.fdopen(fd, "w", encoding="ascii") as handle:
         handle.write(fresh + "\n")
     return fresh
+
+
+# --- the app lock (wiki/app-lock.md) -----------------------------------------
+#
+# A password on THIS server's window -- the «این رایانه» tab, or one Linux
+# server's tab -- enforced HERE, not in the page: while locked every data route
+# answers 423 and the event stream holds what it would have sent, so a DevTools
+# console, a typed URL or a hidden overlay gets nothing. The record keeps a
+# PBKDF2 hash, never the password. It locks itself when no window has said
+# "someone is here" (/api/lock/alive) for the configured seconds; the page
+# stops saying so when the window loses focus, its tab is left, or nobody has
+# touched a key for the configured minutes.
+#
+# NOT a defence against whoever can read this account's files: the CLI writes
+# every transcript in plain text under ~/.claude/projects, and deleting the
+# record removes the lock. On a Linux server that takes a shell there, and the
+# tab's SSH key -- encrypted with the same password (servers.py) -- is what
+# stands in front of that.
+
+LOCK_ITERATIONS = 600_000
+LOCK_FOCUS_RANGE = (5, 3600)          # seconds with nobody here
+LOCK_IDLE_RANGE = (0, 24 * 60)        # minutes with no key or click; 0 = off
+LOCK_MIN_PASSWORD = 4
+LOCK_ALIVE_GRACE = 4.0                # the page says "here" every 2 s
+LOCK_FREE_TRIES = 3                   # wrong passwords before the waits start
+LOCK_MAX_WAIT = 900
+RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+# Reachable while locked. Everything else is 423. The page's own files carry
+# no data; /api/servers* are the tab strip's, and other tabs keep working
+# while this one is locked (the user's decision, 2026-12-17).
+LOCK_OPEN_GET = frozenset({"/", "/index.html", "/favicon.ico", "/api/lock", "/api/events",
+                           "/api/servers"})
+LOCK_OPEN_POST = frozenset({"/api/lock/unlock", "/api/lock/now", "/api/lock/alive",
+                            "/api/lock/recover", "/api/servers/tabs", "/api/servers/open",
+                            "/api/servers/unlock", "/api/servers/lock/now",
+                            "/api/servers/lock/alive",
+                            "/api/attention", "/api/open-link"})
+
+
+def lock_dir() -> Path:
+    if os.environ.get("PCG_STATE_DIR"):
+        return Path(os.environ["PCG_STATE_DIR"])
+    if sys.platform == "win32" and os.environ.get("APPDATA"):
+        return Path(os.environ["APPDATA"]) / "persian-claude"
+    return config_dir()
+
+
+def lock_hash(secret: str, salt: bytes, iterations: int = LOCK_ITERATIONS) -> str:
+    """NFC first: the same Persian word typed on two keyboards can arrive as
+    two code point sequences."""
+    raw = unicodedata.normalize("NFC", secret).encode("utf-8")
+    return hashlib.pbkdf2_hmac("sha256", raw, salt, iterations).hex()
+
+
+def lock_secret_record(secret: str) -> dict:
+    salt = secrets.token_bytes(16)
+    return {"salt": salt.hex(), "iterations": LOCK_ITERATIONS, "hash": lock_hash(secret, salt)}
+
+
+def lock_secret_matches(record: object, secret: str) -> bool:
+    if not isinstance(record, dict) or not isinstance(secret, str) or len(secret) > 1024:
+        return False
+    try:
+        salt = bytes.fromhex(str(record["salt"]))
+        iterations = int(record.get("iterations") or LOCK_ITERATIONS)
+        expected = str(record["hash"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    if not 100_000 <= iterations <= 10_000_000:
+        return False
+    return secrets.compare_digest(lock_hash(secret, salt, iterations), expected)
+
+
+def recovery_code() -> str:
+    raw = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(20))
+    return "-".join(raw[i:i + 4] for i in range(0, 20, 4))
+
+
+def recovery_normal(code: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", code.upper()) if isinstance(code, str) else ""
+
+
+def lock_numbers(focus: object, idle: object) -> tuple[int, int] | None:
+    try:
+        focus_s, idle_m = int(focus), int(idle)
+    except (TypeError, ValueError):
+        return None
+    if not (LOCK_FOCUS_RANGE[0] <= focus_s <= LOCK_FOCUS_RANGE[1]
+            and LOCK_IDLE_RANGE[0] <= idle_m <= LOCK_IDLE_RANGE[1]):
+        return None
+    return focus_s, idle_m
+
+
+class AppLock:
+    """The record on disk (re-read whenever it changes, so a record removed
+    over SSH -- the forgotten-password path -- takes effect at once) and the
+    locked/unlocked state in memory. A server starts LOCKED when a record
+    exists: every launch asks."""
+
+    def __init__(self) -> None:
+        self._mx = threading.Lock()
+        self._changed = threading.Condition(self._mx)
+        self._attempt = threading.Lock()    # one password check at a time
+        self._locked = True
+        self._shown = False                 # what the streams were last told
+        self._last_alive = 0.0
+        self.gen = 0
+        self._cache: tuple[tuple[int, int], dict | None] | None = None
+
+    @property
+    def path(self) -> Path:
+        return lock_dir() / "lock.json"
+
+    def record(self) -> dict | None:
+        try:
+            st = self.path.stat()
+        except OSError:
+            return None
+        key = (st.st_mtime_ns, st.st_size)
+        cached = self._cache
+        if cached and cached[0] == key:
+            return cached[1]
+        try:
+            rec = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rec = None
+        if not (isinstance(rec, dict) and isinstance(rec.get("secret"), dict)):
+            rec = None
+        self._cache = (key, rec)
+        return rec
+
+    def _write(self, rec: dict | None) -> None:
+        self._cache = None
+        if rec is None:
+            try:
+                self.path.unlink()
+            except FileNotFoundError:
+                pass
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name("lock.json.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(rec, handle)
+        os.replace(tmp, self.path)
+
+    def is_locked(self) -> bool:
+        return self._locked and self.record() is not None
+
+    def _notify(self) -> None:
+        """Caller holds _mx."""
+        now = self._locked and self.record() is not None
+        if now != self._shown:
+            self._shown = now
+            self.gen += 1
+            self._changed.notify_all()
+
+    def _set(self, locked: bool) -> None:
+        with self._mx:
+            self._locked = locked
+            if not locked:
+                self._last_alive = time.monotonic()
+            self._notify()
+
+    def lock_now(self) -> None:
+        self._set(True)
+
+    def alive(self) -> None:
+        with self._mx:
+            if not self._locked:
+                self._last_alive = time.monotonic()
+
+    def tick(self) -> None:
+        rec = self.record()
+        with self._mx:
+            if rec is not None and not self._locked:
+                quiet = time.monotonic() - self._last_alive
+                if quiet > int(rec.get("focus") or 30) + LOCK_ALIVE_GRACE:
+                    self._locked = True
+            self._notify()
+
+    def wait_change(self, gen: int, timeout: float) -> int:
+        with self._changed:
+            if self.gen == gen:
+                self._changed.wait(timeout)
+            return self.gen
+
+    def state(self) -> dict:
+        rec = self.record()
+        if rec is None:
+            return {"enabled": False, "locked": False, "min": LOCK_MIN_PASSWORD}
+        return {"enabled": True, "locked": self.is_locked(),
+                "focus": int(rec.get("focus") or 30), "idle": int(rec.get("idle") or 0),
+                "recovery": isinstance(rec.get("recovery"), dict),
+                "wait": max(0, int(float(rec.get("next_at") or 0) - time.time() + 0.999)),
+                "min": LOCK_MIN_PASSWORD}
+
+    def _try(self, field: str, secret: str) -> tuple[bool, int]:
+        """(matched, seconds to wait before the next try). Wrong answers are
+        counted IN THE RECORD, so a restart does not reset the wait."""
+        with self._attempt:
+            rec = self.record()
+            if rec is None:
+                return False, 0
+            wait = float(rec.get("next_at") or 0) - time.time()
+            if wait > 0:
+                return False, int(wait + 0.999)
+            ok = lock_secret_matches(rec.get(field), secret)
+            fails = 0 if ok else int(rec.get("fails") or 0) + 1
+            delay = 0 if fails < LOCK_FREE_TRIES else min(LOCK_MAX_WAIT,
+                                                          5 * 2 ** (fails - LOCK_FREE_TRIES))
+            if fails != int(rec.get("fails") or 0) or rec.get("next_at"):
+                self._write({**rec, "fails": fails, "next_at": time.time() + delay if delay else 0})
+            return ok, delay
+
+    def unlock(self, password: str) -> dict:
+        if self.record() is None:
+            self._set(False)
+            return {"ok": True}
+        ok, wait = self._try("secret", password)
+        if ok:
+            self._set(False)
+        return {"ok": ok, "wait": wait}
+
+    def create(self, password: str, focus: int, idle: int, recovery: bool) -> dict:
+        code = recovery_code() if recovery else None
+        rec = {"v": 1, "secret": lock_secret_record(password), "focus": focus, "idle": idle,
+               "fails": 0, "next_at": 0}
+        if code:
+            rec["recovery"] = lock_secret_record(recovery_normal(code))
+        with self._attempt:
+            self._write(rec)
+        self._set(False)
+        return {"ok": True, "recovery": code}
+
+    def change(self, old: str, new: str) -> dict:
+        ok, wait = self._try("secret", old)
+        if not ok:
+            return {"ok": False, "wait": wait}
+        with self._attempt:
+            rec = self.record()
+            if rec is None:
+                return {"ok": False, "wait": 0}
+            self._write({**rec, "secret": lock_secret_record(new)})
+        return {"ok": True}
+
+    def settings(self, focus: int, idle: int) -> dict:
+        with self._attempt:
+            rec = self.record()
+            if rec is None:
+                return {"ok": False}
+            self._write({**rec, "focus": focus, "idle": idle})
+        self.alive()
+        return {"ok": True}
+
+    def remove(self, password: str) -> dict:
+        ok, wait = self._try("secret", password)
+        if ok:
+            with self._attempt:
+                self._write(None)
+            self._set(True)     # a record written later by hand starts locked
+        return {"ok": ok, "wait": wait}
+
+    def recover(self, code: str, password: str) -> dict:
+        rec = self.record()
+        if rec is None or not isinstance(rec.get("recovery"), dict):
+            return {"ok": False, "wait": 0, "error": "norecovery"}
+        ok, wait = self._try("recovery", recovery_normal(code))
+        if not ok:
+            return {"ok": False, "wait": wait}
+        fresh = recovery_code()
+        with self._attempt:
+            rec = self.record() or rec
+            self._write({**rec, "secret": lock_secret_record(password),
+                         "recovery": lock_secret_record(recovery_normal(fresh)),
+                         "fails": 0, "next_at": 0})
+        self._set(False)
+        return {"ok": True, "recovery": fresh}
+
+
+APP_LOCK = AppLock()
+
+
+def lock_watch() -> None:
+    while True:
+        try:
+            APP_LOCK.tick()
+        except Exception:                                      # noqa: BLE001
+            pass
+        time.sleep(1.0)
 
 
 # --- login ------------------------------------------------------------------
@@ -1054,6 +1346,10 @@ class Hub:
         # one alone is the truth.
         self._sticky: dict[str | None, dict[str, dict]] = {}
         self.last_empty_at: float | None = time.monotonic()
+        # Lock-state streams (/api/events?lock=1): no events, but a window
+        # that holds only one -- a locked page -- is still a window, and the
+        # idle watchdog must not take the server down under it.
+        self._watchers = 0
 
     def subscribe(self, after: int = 0) -> queue.Queue:
         q: queue.Queue = queue.Queue()
@@ -1089,7 +1385,15 @@ class Hub:
     def unsubscribe(self, q: queue.Queue) -> None:
         with self._lock:
             self._clients.discard(q)
-            if not self._clients:
+            if not self._clients and not self._watchers:
+                self.last_empty_at = time.monotonic()
+
+    def watch(self, delta: int) -> None:
+        with self._lock:
+            self._watchers += delta
+            if self._watchers > 0:
+                self.last_empty_at = None
+            elif not self._clients:
                 self.last_empty_at = time.monotonic()
 
     def publish(self, event: dict) -> None:
@@ -1110,7 +1414,7 @@ class Hub:
 
     def idle_seconds(self) -> float:
         with self._lock:
-            if self._clients or self.last_empty_at is None:
+            if self._clients or self._watchers or self.last_empty_at is None:
                 return 0.0
             return time.monotonic() - self.last_empty_at
 
@@ -5789,6 +6093,66 @@ class Handler(BaseHTTPRequestHandler):
         session.hub.publish({"type": "wrapper", "subtype": "closed"})
         cls.hub.drop(tab)
 
+    def _lock(self, verb: str, body: dict) -> None:
+        """/api/lock/{unlock,now,alive,recover,set,change,settings,remove} --
+        see AppLock. The password never leaves this function: nothing logs a
+        body, and a reply says only yes, no, or how long to wait."""
+        def text(name: str) -> str:
+            value = body.get(name)
+            return value if isinstance(value, str) and len(value) <= 1024 else ""
+
+        enabled = APP_LOCK.record() is not None
+        if verb == "unlock":
+            self._send_json(HTTPStatus.OK, APP_LOCK.unlock(text("password")))
+        elif verb == "now":
+            APP_LOCK.lock_now()
+            self._send_json(HTTPStatus.OK, {"ok": True})
+        elif verb == "alive":
+            APP_LOCK.alive()
+            self._send_json(HTTPStatus.OK, {"ok": True, "locked": APP_LOCK.is_locked()})
+        elif verb == "recover":
+            # Only where a person sits at this machine: a Linux server's lock
+            # is reset by adding the server again with its SSH password.
+            if not has_desktop():
+                self._send_json(HTTPStatus.CONFLICT, {"error": "remote"})
+                return
+            new = text("password")
+            if len(new) < LOCK_MIN_PASSWORD:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "short"})
+                return
+            self._send_json(HTTPStatus.OK, APP_LOCK.recover(text("code"), new))
+        elif verb == "set":
+            if enabled:
+                self._send_json(HTTPStatus.CONFLICT, {"error": "exists"})
+                return
+            numbers = lock_numbers(body.get("focus"), body.get("idle"))
+            password = text("password")
+            minimum = int(body.get("min") or 0) if str(body.get("min") or "").isdigit() else 0
+            if numbers is None or len(password) < max(LOCK_MIN_PASSWORD, minimum):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "short" if numbers else "numbers"})
+                return
+            self._send_json(HTTPStatus.OK, APP_LOCK.create(password, *numbers,
+                                                           recovery=has_desktop()))
+        elif not enabled:
+            self._send_json(HTTPStatus.CONFLICT, {"error": "none"})
+        elif verb == "change":
+            new = text("new")
+            minimum = int(body.get("min") or 0) if str(body.get("min") or "").isdigit() else 0
+            if len(new) < max(LOCK_MIN_PASSWORD, minimum):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "short"})
+                return
+            self._send_json(HTTPStatus.OK, APP_LOCK.change(text("old"), new))
+        elif verb == "settings":
+            numbers = lock_numbers(body.get("focus"), body.get("idle"))
+            if numbers is None:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "numbers"})
+                return
+            self._send_json(HTTPStatus.OK, APP_LOCK.settings(*numbers))
+        elif verb == "remove":
+            self._send_json(HTTPStatus.OK, APP_LOCK.remove(text("password")))
+        else:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "verb"})
+
     def _auth(self, verb: str, body: dict) -> None:
         """/api/auth/{login,code,flow,cancel,logout} -- see LoginFlow. A login or a
         logout that took respawns every idle tab on the same conversation, so
@@ -5924,6 +6288,33 @@ class Handler(BaseHTTPRequestHandler):
         elif verb == "hostkey":
             servers.forget_host_key(target)
             self._send_json(HTTPStatus.OK, {"ok": True})
+        elif verb == "unlock":
+            password = body.get("password")
+            self._send_json(HTTPStatus.OK, servers.unlock(
+                target, password if isinstance(password, str) else ""))
+        elif verb == "lock/now":
+            servers.lock_now(target)
+            self._send_json(HTTPStatus.OK, {"ok": True})
+        elif verb == "lock/alive":
+            self._send_json(HTTPStatus.OK, {"ok": servers.alive(target)})
+        elif verb in ("lock/set", "lock/settings"):
+            numbers = lock_numbers(body.get("focus"), body.get("idle"))
+            if numbers is None:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "numbers"})
+            elif verb == "lock/set":
+                password = body.get("password")
+                self._send_json(HTTPStatus.OK, servers.set_lock(
+                    target, password if isinstance(password, str) else "", *numbers))
+            else:
+                self._send_json(HTTPStatus.OK, servers.lock_settings(target, *numbers))
+        elif verb == "lock/change":
+            old, new = body.get("old"), body.get("new")
+            self._send_json(HTTPStatus.OK, servers.change_lock(
+                target, old if isinstance(old, str) else "", new if isinstance(new, str) else ""))
+        elif verb == "lock/remove":
+            password = body.get("password")
+            self._send_json(HTTPStatus.OK, servers.remove_lock(
+                target, password if isinstance(password, str) else ""))
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "verb"})
 
@@ -6108,6 +6499,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized(params):
             self._send(HTTPStatus.FORBIDDEN, b"forbidden", "text/plain; charset=utf-8")
             return
+        if (APP_LOCK.is_locked() and parsed.path not in LOCK_OPEN_GET
+                and not parsed.path.startswith("/static/")):
+            self._send_json(HTTPStatus.LOCKED, {"error": "locked"})
+            return
 
         # Hand the cookie out whenever the token arrived in the URL, so that a
         # page opened directly (index.html, or spec-test.html during QA) can
@@ -6118,7 +6513,12 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path in ("/", "/index.html"):
             self._serve_file(STATIC_DIR / "index.html", set_cookie=set_cookie)
         elif parsed.path == "/api/events":
-            self._serve_sse()
+            if params.get("lock", [""])[0] == "1":
+                self._serve_lock_stream()
+            else:
+                self._serve_sse()
+        elif parsed.path == "/api/lock":
+            self._send_json(HTTPStatus.OK, APP_LOCK.state())
         elif parsed.path == "/api/tabs":
             self._send_json(HTTPStatus.OK, self.tabs_payload())
         elif parsed.path == "/api/auth":
@@ -6361,6 +6761,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized(params):
             self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
             return
+        if APP_LOCK.is_locked() and parsed.path not in LOCK_OPEN_POST:
+            # Before the body is read: a locked window uploads nothing.
+            self.close_connection = True
+            self._send_json(HTTPStatus.LOCKED, {"error": "locked"})
+            return
 
         try:
             body = self._read_body()
@@ -6379,8 +6784,10 @@ class Handler(BaseHTTPRequestHandler):
         # active tab, which is how the pre-tabs window keeps working.
         tab = body.get("tab") if isinstance(body.get("tab"), str) else None
 
-        if parsed.path in ("/api/auth/login", "/api/auth/code", "/api/auth/flow",
-                           "/api/auth/cancel", "/api/auth/logout"):
+        if parsed.path.startswith("/api/lock/"):
+            self._lock(parsed.path[len("/api/lock/"):], body)
+        elif parsed.path in ("/api/auth/login", "/api/auth/code", "/api/auth/flow",
+                             "/api/auth/cancel", "/api/auth/logout"):
             self._auth(parsed.path.rsplit("/", 1)[1], body)
         elif parsed.path in ("/api/accounts/switch", "/api/accounts/remove"):
             self._accounts(parsed.path.rsplit("/", 1)[1], body)
@@ -7159,6 +7566,8 @@ class Handler(BaseHTTPRequestHandler):
             # page's own (folders.js) -- this machine's screen is not the one
             # being looked at.
             body = body.replace(b"{{HOST}}", b"local" if has_desktop() else b"remote")
+            # The page awaits its lock gate only when this says so (lock.js).
+            body = body.replace(b"{{LOCKED}}", b"1" if APP_LOCK.is_locked() else b"0")
         extra: tuple[tuple[str, str], ...] = ()
         if set_cookie:
             # Host-only, session-scoped, not readable from JS. The server is
@@ -7183,6 +7592,42 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send(HTTPStatus.OK, body, ctype, (("ETag", tag), *extra), cache="no-cache")
 
+    def _hold_while_locked(self) -> None:
+        """While the lock is on, nothing of the conversation goes out: the
+        queue keeps filling and is written, in order, after the unlock."""
+        gen = APP_LOCK.gen
+        while APP_LOCK.is_locked():
+            gen = APP_LOCK.wait_change(gen, SSE_HEARTBEAT_SECONDS)
+            self.wfile.write(b": ping\n\n")
+            self.wfile.flush()
+
+    def _serve_lock_stream(self) -> None:
+        """/api/events?lock=1: the lock state and nothing else, the moment it
+        changes. A locked page holds only this one."""
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "keep-alive")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        self.hub.watch(1)
+        try:
+            gen, shown = APP_LOCK.gen, None
+            while True:
+                locked = APP_LOCK.is_locked()
+                if locked != shown:
+                    shown = locked
+                    self.wfile.write(f'data: {{"locked": {"true" if locked else "false"}}}\n\n'
+                                     .encode("ascii"))
+                else:
+                    self.wfile.write(b": ping\n\n")
+                self.wfile.flush()
+                gen = APP_LOCK.wait_change(gen, SSE_HEARTBEAT_SECONDS)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            self.hub.watch(-1)
+
     def _serve_sse(self) -> None:
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -7202,12 +7647,15 @@ class Handler(BaseHTTPRequestHandler):
         q = self.hub.subscribe(after)
         try:
             while True:
+                self._hold_while_locked()
                 try:
                     event = q.get(timeout=SSE_HEARTBEAT_SECONDS)
                 except queue.Empty:
                     self.wfile.write(b": ping\n\n")
                     self.wfile.flush()
                     continue
+                # Locked while this one waited: it goes out after the unlock.
+                self._hold_while_locked()
                 data = json.dumps(event, ensure_ascii=False)
                 seq = event.get("seq")
                 head = f"id: {seq}\n" if seq is not None else ""
@@ -7299,6 +7747,7 @@ def serve(cwd: Path, open_window: bool, verbose: bool,
         else:
             print(f"[server] listening: {url}", flush=True)
 
+    threading.Thread(target=lock_watch, daemon=True).start()
     remember_recent(cwd)
     # Before the window opens, so its first /api/tabs already lists them.
     # Each is a Popen that returns at once; the CLIs boot while Edge does.

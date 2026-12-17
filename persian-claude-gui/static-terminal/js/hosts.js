@@ -27,15 +27,25 @@
    not in web storage: this window's port, and with it the origin, changes
    every run.
 
+   A tab with a lock (wiki/app-lock.md, lock.js) is locked the moment it is
+   left, when the window has been away for its seconds, and when its server
+   says so: its frame is REMOVED (nothing of the server's page stays in
+   memory), the passphrase of its key is forgotten (servers.py), and the
+   lock form takes the pane. «این رایانه» is locked the same way when it is
+   left (lock.js). Every 2 s the tab in front is told whether someone is
+   here, which is what keeps its server from locking itself.
+
    ONE FILE, BOTH EDITIONS: static/js/hosts.js and static-terminal/js/
-   hosts.js are byte-identical. It imports only api.js.
+   hosts.js are byte-identical. It imports only api.js and lock.js.
    ========================================================================= */
 "use strict";
 
 import { api, token, remote } from "./api.js";
+import { lockForm, hostPresence, setLocalFront, lockLocalNow, localLock } from "./lock.js";
 
 const FA = window.STRINGS;
 const POLL_MS = 5000;
+const PRESENCE_MS = 2000;
 const BUSY_MS = 1000;
 const RETRY_MS = [5000, 10000, 20000, 40000, 60000];
 const TRANSIENT = new Set(["unreachable", "penalty", "tunnel", "other"]);
@@ -105,6 +115,10 @@ function initLinks() {
 }
 
 function initEmbedded() {
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || e.origin !== hostOrigin()) return;
+    if (e.data?.pcg === "presence") hostPresence(e.data);
+  });
   tellHost("hello");
   let busy = false;
   setInterval(() => {
@@ -134,7 +148,23 @@ let active = null;         // a target, or null for this window's own app
 let strip = null;
 let frames = null;
 let localTab = null;
+let localLockBtn = null;
 let pollTimer = 0;
+let presenceTimer = 0;
+let awaySince = 0;
+let lastInput = Date.now();
+
+const LOCK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" '
+  + 'stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" '
+  + 'height="9.5" rx="2"/><path d="M8.5 10.5V7.8a3.5 3.5 0 017 0v2.7"/></svg>';
+
+function lockButton(label, onClick) {
+  const b = el("button", { type: "button", className: "host-x host-lock", onclick: onClick });
+  b.innerHTML = LOCK_SVG;
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  return b;
+}
 
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
@@ -157,7 +187,9 @@ function build() {
   localTab = el("button", { type: "button", className: "host-tab on", textContent: FA.hostsLocal });
   localTab.setAttribute("aria-current", "true");
   localTab.addEventListener("click", () => activate(null));
-  strip.append(el("span", { className: "host-wrap on" }, localTab));
+  localLockBtn = lockButton(FA.hostsLockNow.replace("{n}", FA.hostsLocal), () => lockLocalNow());
+  localLockBtn.hidden = true;
+  strip.append(el("span", { className: "host-wrap on" }, localTab, localLockBtn));
   frames = el("div", { id: "host-frames", hidden: true });
   document.body.prepend(strip);
   document.body.append(frames);
@@ -172,17 +204,97 @@ function show() {
   strip.hidden = !any;
   document.body.classList.toggle("hosted", any);
   if (any && !pollTimer) pollTimer = setInterval(poll, POLL_MS);
+  if (any && !presenceTimer) presenceTimer = setInterval(presence, PRESENCE_MS);
   if (!any && pollTimer) {
     clearInterval(pollTimer);
     pollTimer = 0;
   }
+  if (!any && presenceTimer) {
+    clearInterval(presenceTimer);
+    presenceTimer = 0;
+  }
+  paintLocks();
+}
+
+function paintLocks() {
+  const local = localLock();
+  if (localLockBtn) localLockBtn.hidden = !local.enabled || local.locked;
+  document.body.dataset.tabLocks = tabs.some((t) => t.lock) ? "1" : "";
 }
 
 function paintTab(t) {
-  t.dot.className = "host-dot" + (t.offline ? " offline" : t.news ? " news" : t.busy ? " busy" : "");
-  t.dot.title = t.offline ? FA.hostsOfflineDot : t.news ? FA.hostsNews : t.busy ? FA.hostsBusy : "";
+  t.dot.className = "host-dot" + (t.locked ? " locked" : t.offline ? " offline" : t.news ? " news"
+                                  : t.busy ? " busy" : "");
+  t.dot.title = t.locked ? FA.hostsLockedDot : t.offline ? FA.hostsOfflineDot
+    : t.news ? FA.hostsNews : t.busy ? FA.hostsBusy : "";
   t.label.textContent = t.name;
   t.button.title = t.target;
+  t.lockBtn.hidden = !t.lock || t.locked;
+}
+
+/* --- a locked tab ------------------------------------------------------------ */
+
+function showLock(t) {
+  t.locked = true;
+  t.offline = false;
+  t.busy = t.news = false;
+  if (t.frame) {                           // nothing of the server's page stays
+    t.frame.remove();
+    t.frame = null;
+    t.hello = false;
+  }
+  note(t, "");
+  t.form?.remove();
+  t.form = lockForm({
+    title: FA.lockTitleTab.replace("{n}", t.name),
+    note: FA.lockServerForgot,
+    unlock: async (password) => {
+      const r = await api("/api/servers/unlock", { target: t.target, password });
+      if (!r.ok && !r.unlocked) return r;
+      t.form?.remove();
+      t.form = null;
+      t.locked = false;
+      if (r.ok) loaded(t, r);
+      else failed(t, r);                   // the key took it; the server is out of reach
+      return { ok: true };
+    },
+  });
+  t.pane.append(t.form);
+  paintTab(t);
+  if (active === t.target) t.form.focusInput?.();
+}
+
+function lockTab(t) {
+  if (!t?.lock || t.locked) return;
+  showLock(t);
+  api("/api/servers/lock/now", { target: t.target }).catch(() => {});
+}
+
+/* Every 2 s: the tab in front hears whether someone is here (lock.js keeps
+   its server from locking itself on that), and a locked tab whose window
+   has been away for its seconds is locked from here too. */
+function presence() {
+  const focused = document.visibilityState === "visible" && document.hasFocus();
+  const now = Date.now();
+  if (focused) awaySince = 0;
+  else if (!awaySince) awaySince = now;
+  const front = active ? find(active) : null;
+  for (const t of tabs) {
+    if (!t.frame || !t.origin) continue;
+    t.frame.contentWindow?.postMessage({ pcg: "presence", present: t === front && focused,
+                                         idle: now - lastInput }, t.origin);
+  }
+  if (front?.lock && !front.locked && awaySince && now - awaySince > front.lock.focus * 1000) {
+    lockTab(front);
+  }
+  // Keeps this PC's copy of its key usable; the server forgets it when
+  // these stop (servers.py _held).
+  if (front?.lock && !front.locked && focused) {
+    api("/api/servers/lock/alive", { target: front.target }).then((r) => {
+      if (r && r.ok === false && find(front.target) === front) lockTab(front);
+    }).catch(() => {});
+  }
+  paintLocks();
 }
 
 function note(t, text, retry = false) {
@@ -203,7 +315,7 @@ export function openInTab(s, { focus = true } = {}) {
   if (!t) {
     t = { target: s.target, name: s.name || s.target, busy: false, news: false,
           offline: false, hello: false, connecting: false, tries: 0, retryAt: 0,
-          frame: null, url: "", origin: "" };
+          frame: null, url: "", origin: "", lock: s.lock ?? null, locked: false, form: null };
     t.dot = el("span", { className: "host-dot" });
     t.label = el("bdi", { className: "host-name", dir: "auto" });
     t.button = el("button", { type: "button", className: "host-tab" }, t.dot, t.label);
@@ -213,18 +325,20 @@ export function openInTab(s, { focus = true } = {}) {
     pop.title = FA.hostsPopOut.replace("{n}", t.name);
     pop.setAttribute("aria-label", pop.title);
     pop.addEventListener("click", () => popOut(t));
-    const x = el("button", { type: "button", className: "host-x", textContent: "×" });
+    const x = el("button", { type: "button", className: "host-x host-close", textContent: "×" });
     x.title = FA.hostsClose.replace("{n}", t.name);
     x.setAttribute("aria-label", x.title);
     x.addEventListener("click", () => closeTab(t.target));
-    t.wrap = el("span", { className: "host-wrap" }, t.button, pop, x);
+    t.lockBtn = lockButton(FA.hostsLockNow.replace("{n}", t.name), () => lockTab(t));
+    t.wrap = el("span", { className: "host-wrap" }, t.button, t.lockBtn, pop, x);
     t.note = el("div", { className: "host-note", dir: "rtl", role: "status" });
     t.pane = el("div", { className: "host-pane", hidden: true }, t.note);
     strip.append(t.wrap);
     frames.append(t.pane);
     tabs.push(t);
     paintTab(t);
-    connect(t);
+    if (t.lock && !s.unlocked) showLock(t);
+    else connect(t);
   }
   show();
   if (focus) activate(t.target);
@@ -246,15 +360,24 @@ async function connect(t, now = false) {
     r = { ok: false, error: "other" };
   }
   t.connecting = false;
-  if (!find(t.target)) return;             // closed while it was connecting
-  if (!r.ok) {
-    t.offline = true;
-    paintTab(t);
-    const again = TRANSIENT.has(r.error);
-    note(t, FA.hostsFailed.replace("{n}", t.name).replace("{why}", why(r.error)), true);
-    t.retryAt = again ? Date.now() + RETRY_MS[Math.min(t.tries++, RETRY_MS.length - 1)] : Infinity;
+  if (!find(t.target) || t.locked) return; // closed, or locked, while it was connecting
+  if (!r.ok && r.error === "locked") {
+    showLock(t);
     return;
   }
+  if (!r.ok) failed(t, r);
+  else loaded(t, r);
+}
+
+function failed(t, r) {
+  t.offline = true;
+  paintTab(t);
+  const again = TRANSIENT.has(r.error);
+  note(t, FA.hostsFailed.replace("{n}", t.name).replace("{why}", why(r.error)), true);
+  t.retryAt = again ? Date.now() + RETRY_MS[Math.min(t.tries++, RETRY_MS.length - 1)] : Infinity;
+}
+
+function loaded(t, r) {
   t.tries = 0;
   t.offline = false;
   t.url = r.url;
@@ -277,7 +400,13 @@ async function connect(t, now = false) {
 
 function activate(target) {
   const t = target ? find(target) : null;
+  const was = active;
+  if (was !== (t ? t.target : null)) {    // the tab left is locked (if it has a lock)
+    if (was === null) lockLocalNow();
+    else lockTab(find(was));
+  }
   active = t ? t.target : null;
+  setLocalFront(!t);
   localTab.classList.toggle("on", !t);
   localTab.parentElement.classList.toggle("on", !t);
   if (t) localTab.removeAttribute("aria-current");
@@ -293,7 +422,8 @@ function activate(target) {
   if (t) {
     t.news = false;
     paintTab(t);
-    if (t.offline && !t.connecting && t.retryAt !== Infinity) connect(t, true);
+    if (t.locked) t.form?.focusInput?.();
+    else if (t.offline && !t.connecting && t.retryAt !== Infinity) connect(t, true);
     t.frame?.focus();
   }
   save();
@@ -302,6 +432,7 @@ function activate(target) {
 function closeTab(target) {
   const at = tabs.findIndex((t) => t.target === target);
   if (at < 0) return;
+  lockTab(tabs[at]);                        // closing is leaving: the key is forgotten
   const [t] = tabs.splice(at, 1);
   t.wrap.remove();
   t.pane.remove();                          // the tunnel stays, as it always has
@@ -345,7 +476,20 @@ async function poll() {
       t.name = row.name;
       paintTab(t);
     }
-    if (row.open || t.connecting) continue;
+    if (JSON.stringify(row.lock ?? null) !== JSON.stringify(t.lock)) {
+      t.lock = row.lock ?? null;          // set or taken off in the sheet
+      paintTab(t);
+    }
+    if (t.lock && !row.unlocked && !t.locked) lockTab(t);     // its key was forgotten
+    if (!t.lock && t.locked) {
+      t.locked = false;
+      t.form?.remove();
+      t.form = null;
+      paintTab(t);
+      connect(t, true);
+      continue;
+    }
+    if (t.locked || row.open || t.connecting) continue;
     if (!t.offline) {
       t.offline = true;
       t.retryAt = Date.now();
@@ -381,6 +525,12 @@ function onMessage(e) {
     case "link":
       if (typeof e.data.url === "string" && LINK_URL.test(e.data.url)) openLink(e.data.url);
       break;
+    case "locked":
+      // Its server locked itself (nobody here, or idle). With this PC's key
+      // for it, the form is drawn here; a lock set from another PC is the
+      // page's own form, left on screen.
+      if (t.lock) lockTab(t);
+      break;
   }
 }
 
@@ -392,6 +542,10 @@ export async function initHosts() {
   }
   if (!token || remote) return;
   window.addEventListener("message", onMessage);
+  for (const type of ["keydown", "pointerdown", "wheel"]) {
+    window.addEventListener(type, () => { lastInput = Date.now(); }, { capture: true, passive: true });
+  }
+  window.addEventListener("pcg-tab-locked", (e) => lockTab(find(e.detail)));
   document.addEventListener("keydown", (e) => {
     const dir = cycleKey(e);
     if (!dir || !tabs.length) return;

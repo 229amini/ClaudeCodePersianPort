@@ -24,6 +24,8 @@ export async function api(path, body) {
     : { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body) };
   const res = await fetch(url, options);
+  // 423: this server is locked (lock.js). Said once, to whoever listens.
+  if (res.status === 423) window.dispatchEvent(new Event("pcg-locked"));
   if (!res.ok) throw new Error(path + " -> " + res.status);
   return res.json();
 }

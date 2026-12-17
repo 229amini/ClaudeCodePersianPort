@@ -31,6 +31,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import subprocess
 import shutil
 import socket
 import sys
@@ -294,7 +295,7 @@ const flush = () => { document.getElementById("probe-out").textContent = "PROBE"
   out.offlineSays = note.textContent.includes(FA.srvErrors.unreachable)
     && !!note.querySelector("button");
 
-  wraps()[1].querySelector(".host-x:not(.host-pop)").click();
+  wraps()[1].querySelector(".host-close").click();
   out.closed = strip().hidden && !document.body.classList.contains("hosted") && frames().hidden;
   out.closedSaved = lastTabs();
   document.getElementById("probe-out").textContent = "PROBE" + JSON.stringify(out) + "ENDPROBE";
@@ -488,10 +489,16 @@ def main() -> int:
               "the payload is what install-linux.sh copies", str(len(names)))
         check(b"\r\n" not in script and mode & 0o111 and b"--yes" in script,
               "install-linux.sh goes out LF, executable, with --yes")
-        helper = S._askpass().read_text(encoding="ascii")
-        check(("EnableDelayedExpansion" in helper and "!PCG_SSH_SECRET!" in helper)
-              if sys.platform == "win32" else "PCG_SSH_SECRET" in helper,
-              "the askpass helper prints the secret verbatim (delayed expansion)")
+        # The secret goes through a one-use file, never the environment
+        # (wiki/app-lock.md): printed verbatim, & ! ^ % included, then gone.
+        helper = S._askpass()
+        secret = "p&s!s^w%o\"rd ۱"
+        path = S._secret_file(secret)
+        env = {**os.environ, "PCG_SSH_SECRET_FILE": str(path)}
+        argv = ["cmd", "/c", str(helper)] if sys.platform == "win32" else [str(helper)]
+        done = subprocess.run(argv, capture_output=True, env=env)
+        check(done.stdout.rstrip(b"\r\n") == secret.encode("utf-8") and not path.exists(),
+              "the askpass helper prints the secret verbatim, once", (done.stdout, path.exists()))
 
         live = os.environ.get("PCG_SSH_TARGET")
         if live:

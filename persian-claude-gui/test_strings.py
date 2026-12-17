@@ -110,6 +110,9 @@ ALLOWED_LATIN = {
     # «سرورها» (js/servers.js): the protocol the person will meet everywhere
     # else under this name, and the one address form a server is given by
     "ssh", "openssh", "ip",
+    # the app lock (js/lock.js, wiki/app-lock.md): the program and the file the
+    # person has to look at when another key of theirs still reaches the server
+    "ssh-agent", "authorized", "keys",
 }
 
 
