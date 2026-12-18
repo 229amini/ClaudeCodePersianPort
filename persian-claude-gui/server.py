@@ -123,6 +123,23 @@ def audit_target(tool_input) -> str:
             return " ".join(value.split())[:240]
     return ""
 
+
+def classifier_reason(request: dict) -> str | None:
+    """The auto-mode classifier's reason on a can_use_tool it handed to a
+    person, or None for an ordinary request. The 2.1.340 bundle names the
+    marker `decision_reason_type: 'classifier'`; the reason's own shape is
+    unmeasured (no cheap prompt reaches the classifier: the model refuses
+    first), so a string or a {reason|message} object are both read."""
+    reason = request.get("decision_reason")
+    kind = request.get("decision_reason_type")
+    if kind is None and isinstance(reason, dict):
+        kind = reason.get("type")
+    if kind != "classifier":
+        return None
+    if isinstance(reason, dict):
+        reason = reason.get("reason") or reason.get("message")
+    return " ".join(str(reason or "").split())[:500]
+
 # --verbose is mandatory: without it the CLI exits with
 # "When using --print, --output-format=stream-json requires --verbose".
 #
@@ -306,11 +323,18 @@ RECAP_NON_ANSWERS = ("Nothing to recap yet", "Recap cancelled",
 LIFECYCLE_TERMINAL = frozenset({"completed", "cancelled", "discarded",
                                 "refused"})
 
-# The three approval postures the pill offers -> (CLI permission mode, wrapper
-# auto-approve). `bypassPermissions` is never sent (the engine refuses it) and
-# neither is `auto`: it approves before the wrapper is ever asked, so there is
-# nothing left to show the user. The full-auto posture is therefore wrapper-side
-# -- the CLI still asks us, we answer instantly, and every answer is logged.
+# The approval postures the pill offers -> (CLI permission mode, wrapper
+# auto-approve). `bypassPermissions` is never sent (the engine refuses it). The
+# full-auto posture «تأیید همه» is wrapper-side -- the CLI still asks us, we
+# answer instantly, and every answer is logged.
+#
+# «خودکار» (2026-12-18) is the CLI's OWN `auto` mode, Claude Desktop's default:
+# its safety classifier lets ordinary work through and hands a call it blocks to
+# a person as an ordinary can_use_tool request (decision_reason_type
+# "classifier"), which no remembered grant may answer. What the classifier lets
+# through never reaches request(), so PermissionBroker.observe() logs it from the
+# stream into the same audit list -- approved without asking, never silently.
+# Measured on 2.1.340: a Write and a Bash ran with no can_use_tool at all.
 POSTURES = {
     # `plan` is the CLI's own mode: it refuses every edit and every command and
     # answers with a plan instead, which the model then asks to leave through
@@ -319,13 +343,14 @@ POSTURES = {
     "plan": ("plan", False),
     "ask": ("default", False),
     "acceptEdits": ("acceptEdits", False),
+    "auto": ("auto", False),
     "autoApprove": ("default", True),
 }
 
 # The reverse map, for a mode the CLI changed by itself -- approving a plan
 # leaves `plan` behind. `default` is deliberately absent: two postures map to
 # it, so an echo of `default` is ambiguous and handled in sync_cli_mode().
-CLI_MODE_POSTURE = {"plan": "plan", "acceptEdits": "acceptEdits"}
+CLI_MODE_POSTURE = {"plan": "plan", "acceptEdits": "acceptEdits", "auto": "auto"}
 
 # Longest session title we ask the CLI to store. Titles render in a narrow
 # sidebar; anything longer is truncated by CSS anyway.
@@ -4326,11 +4351,17 @@ class PermissionBroker:
         # exits, never written to the user's real settings.
         self.session_allow: set[str] = set()
         # The "autoApprove" posture: the wrapper approves instead of the user.
-        # Wrapper-side on purpose — the CLI's own `auto` mode would approve
-        # before we ever see the call, and then there is nothing to audit.
+        # Wrapper-side on purpose -- the CLI's own `auto` mode approves before
+        # we ever see the call; the «خودکار» posture that uses it is audited
+        # from the stream instead (observe()).
         self.auto_approve = False
         self.auto_log: list[dict] = []
         self.posture = "ask"
+        # observe(): tool calls seen in `auto` that have not been answered yet,
+        # and the ids the CLI did ask us about (those have their own trail).
+        self._guard_seen: dict[str, tuple[str, dict]] = {}
+        self._guard_failed: dict[str, tuple[str, dict]] = {}
+        self._asked: set[str] = set()
 
     def reset_posture(self) -> None:
         """A fresh CLI process spawns with --permission-mode default, so the
@@ -4347,6 +4378,9 @@ class PermissionBroker:
             self.auto_approve = False
             self.auto_log.clear()
             self.session_allow.clear()
+            self._guard_seen.clear()
+            self._guard_failed.clear()
+            self._asked.clear()
 
     def has_pending(self) -> bool:
         """Is anyone still waiting on the user to answer a dialog?
@@ -4382,6 +4416,67 @@ class PermissionBroker:
             self.auto_approve = auto
         self.publish_posture()
 
+    def observe(self, event: dict) -> None:
+        """The «خودکار» audit: what the CLI's own classifier approved.
+
+        Under `auto` the CLI runs a call its classifier passes without sending
+        can_use_tool, so request() never sees it. From the stream: a tool_use
+        that is not read-only, answered by a tool_result while nobody asked us,
+        ran on the classifier's say-so. A failed result is held until the turn's
+        `result`: listed in permission_denials it never ran ("unchecked", the
+        CLI's auto_mode_unchecked), otherwise it ran and failed.
+        """
+        etype = event.get("type")
+        logged: list[tuple[str, str, dict, str, str]] = []
+        with self._lock:
+            if self.posture != "auto":
+                self._guard_seen.clear()
+                self._guard_failed.clear()
+                return
+            if etype == "assistant":
+                for part in (event.get("message") or {}).get("content") or []:
+                    if not (isinstance(part, dict) and part.get("type") == "tool_use"):
+                        continue
+                    name = part.get("name") or "?"
+                    if name in AUTO_ALLOW or name == ASK_TOOL or not part.get("id"):
+                        continue
+                    self._guard_seen[part["id"]] = (name, part.get("input") or {})
+            elif etype == "user":
+                content = (event.get("message") or {}).get("content")
+                for part in content if isinstance(content, list) else []:
+                    if not (isinstance(part, dict) and part.get("type") == "tool_result"):
+                        continue
+                    use_id = part.get("tool_use_id")
+                    seen = self._guard_seen.pop(use_id, None)
+                    if use_id in self._asked:
+                        self._asked.discard(use_id)
+                        continue
+                    if seen is None:
+                        continue
+                    if part.get("is_error"):
+                        self._guard_failed[use_id] = seen
+                    else:
+                        logged.append((use_id, *seen, "allow", "guard"))
+            elif etype == "result":
+                denied = {d.get("tool_use_id") for d in event.get("permission_denials") or []
+                          if isinstance(d, dict)}
+                for use_id, seen in self._guard_failed.items():
+                    if use_id in denied:
+                        logged.append((use_id, *seen, "deny", "unchecked"))
+                    else:
+                        logged.append((use_id, *seen, "allow", "guard"))
+                self._guard_failed.clear()
+            entries = []
+            for use_id, name, tool_input, decision, why in logged:
+                at = time.time()
+                target = audit_target(tool_input)
+                self.auto_log.append({"tool_name": name, "at": at, "target": target, "why": why})
+                entries.append((use_id, name, decision, why, target, at, len(self.auto_log)))
+        for use_id, name, decision, why, target, at, count in entries:
+            self._publish_resolved(uuid.uuid4().hex, use_id, decision, auto=True,
+                                   auto_count=count, tool_name=name, why=why,
+                                   target=target, at=at)
+
     def publish_posture(self) -> None:
         """The pill binds to THIS event, never to its own click: the server
         sends it only after the CLI acknowledged the mode change."""
@@ -4392,7 +4487,11 @@ class PermissionBroker:
 
     def request(self, tool_name: str, tool_input: dict, tool_use_id: str | None,
                 display_name: str | None = None, description: str | None = None,
-                suggestions: list | None = None, cli_request_id: str | None = None) -> dict:
+                suggestions: list | None = None, cli_request_id: str | None = None,
+                guard_reason: str | None = None) -> dict:
+        if tool_use_id:
+            with self._lock:
+                self._asked.add(tool_use_id)   # observe(): this one has its own trail
         if tool_name in AUTO_ALLOW:
             return {"decision": "allow", "reason": "auto-allow (read-only)"}
 
@@ -4400,12 +4499,15 @@ class PermissionBroker:
 
         # A question is never "approved" -- see ASK_TOOL. Both silent paths are
         # skipped here rather than at their two call sites, so a future third
-        # auto-approver cannot reintroduce the swallow.
+        # auto-approver cannot reintroduce the swallow. Nor is a call the CLI's
+        # auto-mode classifier BLOCKED and handed to a person: the CLI's own rule
+        # is that no stored grant or automatic approval may answer it.
         asking = tool_name == ASK_TOOL
+        person_only = asking or guard_reason is not None
 
         with self._lock:
-            remembered = not asking and tool_name in self.session_allow
-            auto = not asking and self.auto_approve
+            remembered = not person_only and tool_name in self.session_allow
+            auto = not person_only and self.auto_approve
             if remembered or auto:
                 at = time.time()
                 target = audit_target(tool_input)
@@ -4456,6 +4558,9 @@ class PermissionBroker:
             "display_name": display_name,
             "description": description,
             "suggestions": suggestions or [],
+            # «خودکار»: the classifier stopped this one and says why ("" when it
+            # gave no reason). Absent on every ordinary request.
+            **({"guard_reason": guard_reason} if guard_reason is not None else {}),
         })
 
         answered = waiter.wait(timeout=ASK_TIMEOUT if asking else PERMISSION_TIMEOUT)
@@ -4972,6 +5077,11 @@ class ClaudeSession:
                 self.hub.publish({"type": "raw", "line": line})
                 continue
             etype = event.get("type")
+
+            # «خودکار»: what the CLI's classifier ran without asking us goes into
+            # the posture's audit list (PermissionBroker.observe).
+            if self.broker and etype in ("assistant", "user", "result"):
+                self.broker.observe(event)
 
             # BACKSTOP for the ledger, and it is required rather than optional:
             # the schema documents two holes (a turn that fails by THROWING can
@@ -5798,6 +5908,7 @@ class ClaudeSession:
                 description=request.get("description"),
                 suggestions=request.get("permission_suggestions") or [],
                 cli_request_id=request_id,
+                guard_reason=classifier_reason(request),
             )
 
         if generation != self._generation:

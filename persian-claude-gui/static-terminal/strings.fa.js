@@ -1169,6 +1169,8 @@ window.FA = {
   postureAskNote: "پیش از هر تغییری از شما می‌پرسد",
   postureAcceptEdits: "ویرایش آزاد",
   postureAcceptEditsNote: "ویرایش فایل‌ها را بی‌پرسش می‌پذیرد",
+  postureAuto: "خودکار",
+  postureAutoNote: "کارهای عادی را بی‌پرسش انجام می‌دهد؛ کار پرخطر را نگه می‌دارد و از شما می‌پرسد",
   postureAutoApprove: "تأیید همه",
   postureAutoApproveNote: "هر درخواست را بی‌پرسش تأیید می‌کند و می‌شمارد",
   /* One line under every picker, because a list nobody told you how to answer
@@ -1178,6 +1180,9 @@ window.FA = {
   autoActionsTitle: "کارهایی که بدون پرسش انجام شدند",
   autoActionsEmpty: "هنوز چیزی بدون پرسش انجام نشده",
   autoWhyRemembered: "چون گفتید دوباره نپرس",
+  autoWhyGuard: "نگهبان حالت خودکار اجازه داد",
+  autoWhyUnchecked: "نگهبان نتوانست بررسی کند؛ اجرا نشد",
+  permGuard: "نگهبان حالت خودکار این کار را نگه داشت:",
   /* Message marks (js/marks.js, pcg-8ip — the same keys in both editions). */
   markJustNow: "همین حالا",
   markMinutesAgo: "{n} دقیقهٔ پیش",

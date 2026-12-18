@@ -439,6 +439,10 @@ export function openAudit(log, items, { focus = true } = {}) {
       tool.dir = "ltr";
       top.append(tool);
       if (a.why === "remembered") top.append(el("span", "audit-why", FA.autoWhyRemembered));
+      // «خودکار»: the CLI's own guard let it through, or could not check it
+      // and it did not run (server.py PermissionBroker.observe).
+      if (a.why === "guard") top.append(el("span", "audit-why", FA.autoWhyGuard));
+      if (a.why === "unchecked") top.append(el("span", "audit-why", FA.autoWhyUnchecked));
       const at = toMs(a.at);
       if (isFinite(at)) {
         const time = el("time", "audit-time",

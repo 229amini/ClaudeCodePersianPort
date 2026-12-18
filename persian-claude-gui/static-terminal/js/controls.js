@@ -33,6 +33,9 @@ const POSTURES = [
   { key: "plan", title: FA.posturePlan, note: FA.posturePlanNote },
   { key: "ask", title: FA.postureAsk, note: FA.postureAskNote },
   { key: "acceptEdits", title: FA.postureAcceptEdits, note: FA.postureAcceptEditsNote },
+  // The CLI's own auto mode (Claude Desktop's default): its classifier lets the
+  // ordinary work through and asks about what it stops (server.py POSTURES).
+  { key: "auto", title: FA.postureAuto, note: FA.postureAutoNote },
   { key: "autoApprove", title: FA.postureAutoApprove, note: FA.postureAutoApproveNote },
 ];
 
@@ -450,7 +453,7 @@ export function makeControls(root, cell) {
     default: () => POSTURES.find((p) => p.key === "ask"),
     plan: () => POSTURES.find((p) => p.key === "plan"),
     acceptEdits: () => POSTURES.find((p) => p.key === "acceptEdits"),
-    auto: () => POSTURES.find((p) => p.key === "autoApprove"),
+    auto: () => POSTURES.find((p) => p.key === "auto"),
     bypassPermissions: () => ({ key: "bypassPermissions", title: FA.slPostureBypass, note: "" }),
   };
 

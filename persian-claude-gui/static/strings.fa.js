@@ -591,6 +591,8 @@ window.FA = {
   autoActionsTitle: "کارهایی که بدون پرسش انجام شدند",
   autoActionsEmpty: "هنوز چیزی بدون پرسش انجام نشده",
   autoWhyRemembered: "چون گفتید دوباره نپرس",
+  autoWhyGuard: "نگهبان حالت خودکار اجازه داد",
+  autoWhyUnchecked: "نگهبان نتوانست بررسی کند؛ اجرا نشد",
 
   /* --- the CLI features the terminal edition already had (E3) ---------------
      Every string below belongs to something the real `claude` does in a

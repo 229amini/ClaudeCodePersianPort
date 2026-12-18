@@ -596,10 +596,13 @@ def checks(m: dict, fa_limits: tuple[str, ...]) -> list[tuple[str, bool, str]]:
     check("one that rewrites the cache (per_turn_effort_active false) asks, and posts only on yes",
           m.get("costAsked") is True and m.get("costPost") == "xhigh",
           f"asked {m.get('costAsked')} / posted «{m.get('costPost')}»")
-    check("the mode menu lists the four postures and a digit picks",
-          m.get("modeRows") == 4 and m.get("posture") == "plan", f"{m.get('modeRows')} / {m.get('posture')}")
+    # The terminal edition (the one with the send/stop button, `actBox`) also
+    # offers «خودکار», the CLI's own auto mode (2026-12-18): five postures.
+    postures = 5 if m.get("actBox") else 4
+    check(f"the mode menu lists the {postures} postures and a digit picks",
+          m.get("modeRows") == postures and m.get("posture") == "plan", f"{m.get('modeRows')} / {m.get('posture')}")
     check("the mode menu carries an icon per row and the effort track",
-          m.get("modeIcons") == 4 and m.get("modeEffort") is True,
+          m.get("modeIcons") == postures and m.get("modeEffort") is True,
           f"{m.get('modeIcons')} icons / track {m.get('modeEffort')}")
     check("no effort chip; the level is drawn beside the model's name",
           m.get("effortChip") is False and m.get("chipEffort") == m.get("wantChipEffort"),

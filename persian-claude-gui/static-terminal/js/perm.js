@@ -261,6 +261,16 @@ export function makePerm(root, cell) {
       perm.text.textContent = questions ? FA.askBody
                             : planning ? FA.planBody : FA.permBody;
     }
+    // «خودکار»: the CLI's guard stopped this call and handed it to the person
+    // (server.py classifier_reason). Its reason is the CLI's words, either
+    // script, so it sits in its own isolate after the Persian lead-in.
+    const guard = perm.current.guard_reason;
+    if (perm.text && !questions && !planning && typeof guard === "string") {
+      const why = document.createElement("bdi");
+      why.dir = "auto";
+      why.textContent = guard;
+      perm.text.replaceChildren(FA.permGuard + (guard ? " " : ""), why);
+    }
     if (perm.allow) perm.allow.textContent = questions ? FA.askSubmit : FA.permAllow;
     if (perm.deny) perm.deny.textContent = questions ? FA.askSkip : FA.permDeny;
 

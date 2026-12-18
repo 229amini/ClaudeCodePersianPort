@@ -3021,6 +3021,86 @@ with tempfile.TemporaryDirectory() as tmp:
           got == [{"id": "frugal-concise", "title": "کار روزمره", "description": "برای بیشتر کارها"},
                   {"id": "advisor", "title": "مشاور تصمیم", "description": ""}])
 
+print("«خودکار»: the CLI's own auto mode, audited from the stream (2026-12-18)")
+check("the posture maps to the CLI's auto mode with no wrapper approve",
+      server.POSTURES.get("auto") == ("auto", False)
+      and server.CLI_MODE_POSTURE.get("auto") == "auto")
+check("classifier_reason: an ordinary request is None",
+      server.classifier_reason({"subtype": "can_use_tool", "tool_name": "Bash"}) is None)
+check("classifier_reason: the marker with a string reason",
+      server.classifier_reason({"decision_reason_type": "classifier",
+                                "decision_reason": "pushes   to a shared branch"})
+      == "pushes to a shared branch")
+check("classifier_reason: an object reason, and a missing one is empty, not None",
+      server.classifier_reason({"decision_reason": {"type": "classifier", "reason": "x"}}) == "x"
+      and server.classifier_reason({"decision_reason_type": "classifier"}) == "")
+
+g_hub = _Hub()
+g = server.PermissionBroker(g_hub)
+
+
+def _turn(*events):
+    for ev in events:
+        g.observe(ev)
+
+
+def _use(uid, name, **inp):
+    return {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": uid, "name": name, "input": inp}]}}
+
+
+def _res(uid, err=False):
+    return {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": uid, "is_error": err, "content": "x"}]}}
+
+
+_turn(_use("t0", "Write", file_path="C:/a.txt"), _res("t0"))
+check("outside «خودکار» nothing is logged", g.auto_log == [] and g_hub.events == [])
+g.set_posture("auto", False)
+g_hub.events.clear()
+_turn(_use("t1", "Write", file_path="C:/a.txt"), _use("t2", "Read", file_path="C:/b"),
+      _res("t1"), _res("t2"))
+check("a write the guard ran is logged with its path; a read-only tool is not",
+      [(e["tool_name"], e["why"], e["target"]) for e in g.auto_log] == [("Write", "guard", "C:/a.txt")])
+ev = [e for e in g_hub.events if e.get("subtype") == "permission_resolved"]
+check("...and published as an auto-approval on that tool card",
+      len(ev) == 1 and ev[0]["tool_use_id"] == "t1" and ev[0]["auto"] and ev[0]["why"] == "guard"
+      and ev[0]["decision"] == "allow" and ev[0]["auto_count"] == 1)
+_turn(_use("t3", "Bash", command="npm test"), _res("t3", err=True),
+      _use("t4", "Bash", command="rm -rf build"), _res("t4", err=True))
+check("a failed result waits for the turn's result", len(g.auto_log) == 1)
+_turn({"type": "result", "permission_denials": [{"tool_use_id": "t4", "tool_name": "Bash"}]})
+check("...then: denied as unchecked, or ran and failed",
+      [(e["tool_name"], e["why"]) for e in g.auto_log[1:]] == [("Bash", "guard"), ("Bash", "unchecked")]
+      and [e["decision"] for e in g_hub.events if e.get("subtype") == "permission_resolved"][-2:]
+      == ["allow", "deny"])
+# A call the CLI DID ask about has the dialog's own trail: not logged twice.
+holder = {}
+g.session_allow.add("Edit")
+threading.Thread(target=lambda: holder.update(a=g.request("Edit", {"file_path": "C:/c"}, "t5")),
+                 daemon=True).start()
+time.sleep(0.2)
+check("a remembered tool still answers an ordinary ask in «خودکار»",
+      holder.get("a", {}).get("decision") == "allow")
+n = len(g.auto_log)
+_turn(_use("t5", "Edit", file_path="C:/c"), _res("t5"))
+check("...and its result is not logged a second time by observe()", len(g.auto_log) == n)
+# A call the classifier blocked and handed to the person: no grant may answer.
+holder.clear()
+threading.Thread(target=lambda: holder.update(a=g.request("Edit", {"file_path": "C:/d"}, "t6",
+                                                         guard_reason="outside the project")),
+                 daemon=True).start()
+time.sleep(0.2)
+pending = [e for e in g_hub.events if e.get("subtype") == "permission_request"]
+check("a guard-blocked call asks the person even with «دوباره نپرس», reason attached",
+      "a" not in holder and pending and pending[-1].get("guard_reason") == "outside the project")
+g.respond(pending[-1]["request_id"], "deny", False, "Edit")
+time.sleep(0.2)
+check("...and the person's no is the answer", holder.get("a", {}).get("decision") == "deny")
+g.reset_posture()
+check("a fresh process forgets the guard's bookkeeping",
+      not g._guard_seen and not g._guard_failed and not g._asked)
+
 print(("FAIL — " + ", ".join(fails)) if fails else "PASS — all unit checks"
       + (f" ({len(skipped)} Windows-only skipped)" if skipped else ""))
 sys.exit(1 if fails else 0)
