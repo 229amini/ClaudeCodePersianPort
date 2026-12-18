@@ -14,7 +14,7 @@
 
 const FA = window.STRINGS;
 import { getSetting, onSetting } from "./settings.js";
-import { startConversation } from "./chrome.js";
+import { startConversation, homeFolder, pickFolderOnly } from "./chrome.js";
 
 const ARROW_UP = '<path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/>';
 let sendGlyph = null;      // the template's own ↵, kept to put back
@@ -63,6 +63,33 @@ function homeBox(pane) {
     + ARROW_UP + "</svg>";
   line.append(input, send);
 
+  // Desktop's «Project or folder ⌄»: WHERE the conversation will work, before
+  // the first word is sent. Picking a folder only aims the box; nothing opens.
+  let picked = null;
+  const folder = document.createElement("button");
+  folder.type = "button";
+  folder.className = "bar-chip d-home-folder";
+  folder.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"'
+    + ' stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">'
+    + '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>';
+  const folderName = document.createElement("bdi");
+  folderName.dir = "auto";
+  folder.append(folderName);
+  const paintFolder = () => {
+    const at = picked ?? homeFolder();
+    folderName.textContent = at?.name || FA.homeFolderPick;
+    folder.title = at ? `${FA.homeFolderTitle}\n${at.path}` : FA.homeFolderTitle;
+  };
+  paintFolder();
+  document.addEventListener("pcg:cwd", paintFolder);
+  folder.addEventListener("click", async () => {
+    const at = await pickFolderOnly();
+    if (!at) return;
+    picked = at;
+    paintFolder();
+    input.focus();
+  });
+
   const more = document.createElement("button");
   more.type = "button";
   more.className = "bar-chip d-home-more";
@@ -70,7 +97,7 @@ function homeBox(pane) {
   more.addEventListener("click", () => openNewSession?.());
   const chin = document.createElement("div");
   chin.className = "d-home-chin";
-  chin.append(more);
+  chin.append(folder, more);
   form.append(line, chin);
 
   const fit = () => {
@@ -91,17 +118,31 @@ function homeBox(pane) {
     const text = input.value.trim();
     if (!text) return;
     // No folder chosen yet: the new-session page asks for one first.
-    if (!startConversation(text)) { openNewSession?.(); return; }
+    if (!startConversation(text, (picked ?? homeFolder())?.path)) { openNewSession?.(); return; }
     input.value = "";
     fit();
   });
   pane.prepend(greet, form);
 }
 
+/* The sidebar's icon buttons become nav rows with their words (desktop.css
+   .d-nav-label); the classic look keeps them icon-only. */
+function navLabels() {
+  for (const [id, text] of [["btn-layout", FA.layoutButton], ["btn-sideview", FA.sidebarView]]) {
+    const btn = document.getElementById(id);
+    if (!btn || btn.querySelector(".d-nav-label")) continue;
+    const span = document.createElement("span");
+    span.className = "d-nav-label";
+    span.textContent = text;
+    btn.append(span);
+  }
+}
+
 function apply(look) {
   const desktop = look !== "classic";
   if (desktop) document.documentElement.dataset.look = "desktop";
   else delete document.documentElement.dataset.look;
+  navLabels();
   const tpl = document.getElementById("cell-tpl");
   if (tpl) arrange(tpl.content, desktop);
   for (const cell of document.querySelectorAll("#grid .cell")) arrange(cell, desktop);

@@ -336,8 +336,10 @@ export function foldLong(msg, text) {
    The panel is a sibling AFTER the transcript, absolutely placed over the
    transcript's inline-end half while the transcript gives that half up as a
    margin — no new wrapper around .log, whose flex box is load-bearing (the
-   prompt vanished the last time a pane's display changed). Its block edges are
-   copied from the transcript's own box and kept there by a ResizeObserver. */
+   prompt vanished the last time a pane's display changed). Its top edge is
+   copied from the transcript's own box and kept there by a ResizeObserver; in a
+   wide pane it runs to the pane's foot and the prompt moves into the half the
+   transcript kept, as Claude Desktop's side panel does. */
 const panels = new WeakMap();     // log -> {panel, head, close, body, sync, ro}
 
 /* The one side panel per transcript. Its head is filled by whoever opens it
@@ -362,9 +364,12 @@ function sidePanel(log) {
     e.stopPropagation();
     closeDiff(log);
   });
+  // The panel starts where the transcript starts and runs to the pane's foot
+  // beside the prompt (style.css .diff-side); a narrow pane, where it covers
+  // the transcript instead, stops it at the transcript's own height.
   const sync = () => {
-    panel.style.top = log.offsetTop + "px";
-    panel.style.height = log.offsetHeight + "px";
+    panel.style.setProperty("--log-top", log.offsetTop + "px");
+    panel.style.setProperty("--log-h", log.offsetHeight + "px");
   };
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(sync) : null;
   p = { panel, head, close, body, sync, ro };

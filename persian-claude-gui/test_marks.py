@@ -184,9 +184,22 @@ const iso = (ms) => new Date(ms).toISOString();
   const lr = logBox.getBoundingClientRect(), pr = panel?.getBoundingClientRect();
   out.diffOpen = !!panel && logBox.parentElement.classList.contains("diff-open")
     && panel.previousElementSibling === logBox;
+  // Desktop's side panel: from the transcript's top to the pane's foot, the
+  // prompt moved into the half the transcript kept, and that half still holds
+  // a readable column. The 2026-12-18 report: every gutter was computed on the
+  // whole pane, so the half was all gutter and the text one letter per line.
+  const paneBox = logBox.parentElement.getBoundingClientRect();
+  const cs = getComputedStyle(logBox);
+  const textW = lr.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const comp = logBox.parentElement.querySelector(":scope > .composer")?.getBoundingClientRect();
   out.diffBeside = !!pr && pr.right <= lr.left + 1 && lr.width < wideBefore * 0.6
-    && Math.abs(pr.top - lr.top) <= 1 && Math.abs(pr.height - lr.height) <= 1
-    && pr.width > 100;
+    && Math.abs(pr.top - lr.top) <= 1 && pr.bottom >= lr.bottom - 1
+    && Math.abs(pr.bottom - paneBox.bottom) <= 2
+    && pr.width > 100 && textW >= Math.min(560, lr.width - 40) - 1
+    && (!comp || comp.left >= pr.right - 1);
+  out.diffBesideWhy = { pr: pr && [pr.left, pr.top, pr.right, pr.bottom].map(Math.round),
+    lr: [lr.left, lr.top, lr.right, lr.bottom].map(Math.round), textW: Math.round(textW),
+    pane: Math.round(paneBox.bottom), comp: comp && Math.round(comp.left) };
   out.diffHead = (panel?.querySelector(".diff-side-file")?.textContent ?? "") + ":"
     + (panel?.querySelector(".diff-side-head .change-stat")?.textContent ?? "");
   out.diffEdits = panel?.querySelectorAll(".diff-side-edit").length ?? 0;
@@ -296,8 +309,9 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
     check("every «+A −D» draws left to right, sign before digits", m.get("statLtr"))
     check("the row under a turn's last answer is drawn without a hover", m.get("turnLast"))
     check("a change row opens a panel after the transcript, in the same pane", m.get("diffOpen"))
-    check("...BESIDE it: the transcript narrows and the panel takes its inline-end side",
-          m.get("diffBeside"))
+    check("...BESIDE it: the transcript narrows to a readable column, the panel takes "
+          "its inline-end side down to the pane's foot, the prompt in the kept half",
+          m.get("diffBeside"), str(m.get("diffBesideWhy")))
     check("...headed by the file and its +A −D", m.get("diffHead") == "a.js:+3−1",
           str(m.get("diffHead")))
     check("...one block per edit of that file, focused", m.get("diffEdits") == 2 and m.get("diffFocused"),

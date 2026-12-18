@@ -5522,11 +5522,32 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
    gives up its inline-end half (left, in this RTL shell) and the panel sits
    there; its block edges are copied from the transcript's box in JS. A narrow
    pane has no room for two columns, so there the panel covers it instead. */
-.diff-open { position: relative; }
-.diff-open > .log { margin-inline-end: 50%; }
+.diff-open {
+  position: relative;
+  /* The reading column's gutter inside the HALF the transcript keeps. Every
+     column rule here computes its gutter from 100% of the cell, and a padding
+     percentage is of the containing block (the cell), not of the box that gave
+     half of itself up: with the cell at 1736px, each 528px gutter left a 868px
+     transcript -12px of text - one letter per line (user report 2026-12-18). */
+  --gut-half: max(20px, calc((50% - var(--app-column-max)) / 2));
+}
+.diff-open > .log { margin-inline-end: 50%; padding-inline: var(--gut-half); }
+/* Claude Desktop's side panel: the whole height beside the conversation, so
+   the prompt and what sits over it move into the same half. */
+.diff-open > .composer { margin-inline-end: 50%; padding-inline: var(--gut-half); }
+.diff-open > .statusline { margin-inline-end: 50%; }
+.diff-open > :is(.context-notice, .perm, .picker, .agents-strip, .queue-strip) {
+  margin-inline: var(--gut-half) calc(50% + var(--gut-half));
+}
+.diff-open > .replay-banner {
+  inline-size: auto;
+  margin-inline: var(--gut-half) calc(50% + var(--gut-half));
+}
 .diff-side {
   position: absolute;
   inset-inline-end: 0;
+  top: var(--log-top, 0);
+  bottom: 0;
   inline-size: 50%;
   z-index: 4;
   display: flex;
@@ -5590,9 +5611,16 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
   font-size: 12px;
 }
 .audit-empty { margin: 0; padding: 8px 4px; color: var(--fg-muted); font-size: 13px; }
-@container (max-width: 640px) {
-  .diff-open > .log { margin-inline-end: 0; }
-  .diff-side { inline-size: 100%; border-inline-start: 0; }
+/* A pane under 900px has no room for two reading columns (at 750 each half was
+   ~330px and the prompt's own row wrapped): the panel covers the transcript
+   only, and the prompt under it stays usable. */
+@container (max-width: 899px) {
+  .diff-open > .log { margin-inline-end: 0; padding-inline: 20px; }
+  .diff-open > .composer { margin-inline-end: 0; padding-inline: 20px; }
+  .diff-open > .statusline { margin-inline-end: 0; }
+  .diff-open > :is(.context-notice, .perm, .picker, .agents-strip, .queue-strip) { margin-inline: 20px; }
+  .diff-open > .replay-banner { inline-size: calc(100% - 32px); margin-inline: auto; }
+  .diff-side { inline-size: 100%; border-inline-start: 0; bottom: auto; height: var(--log-h, auto); }
 }
 }
 

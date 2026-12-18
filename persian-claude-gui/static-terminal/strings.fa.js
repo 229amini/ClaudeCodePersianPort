@@ -318,6 +318,8 @@ window.FA = {
   homeAsk: "کاری بخواهید یا سؤالی بپرسید",
   homeSend: "شروع گفتگو",
   homeMore: "گزینه‌های بیشتر…",
+  homeFolderPick: "انتخاب پوشه",
+  homeFolderTitle: "پوشه‌ای که گفتگوی تازه در آن کار می‌کند؛ برای عوض کردن کلیک کنید.",
   settingsClose: "بستن (Esc)",
   setView: "نمایش گفتگو",
   setViewMode: "حالت پیش‌فرض",

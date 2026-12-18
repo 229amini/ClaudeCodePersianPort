@@ -217,6 +217,17 @@ export function openTabEntry(tab) {
   return openTabs.find((t) => t.tab === tab) ?? null;
 }
 
+/* Alt+click on a sidebar row (Claude Desktop's "open in split view"): the
+   conversation gets a pane of its own beside the one on screen. switchTab
+   fills an empty pane before replacing the focused one, so making that pane
+   is all this does. Already on screen or a pane already free: nothing to make.
+   No room: the ordinary switch, and the reader is told why. */
+function besidePane(tab) {
+  const cells = tabBridge?.cells?.() ?? [];
+  if (!cells.length || cells.some((c) => !c.tab || (tab && c.tab === tab))) return;
+  if (tabBridge?.addPane?.() === false) bubble("error", FA.noRoomForPane);
+}
+
 function paintOpenTabs() {
   if (!ui.openTabs) return;   // spec-test.html has no sidebar
   ui.openTabs.replaceChildren();
@@ -295,7 +306,10 @@ function paintOpenTabs() {
     open.title = entry.cwd
       ? `${tabTitle(entry)} · ${displayName(entry.cwd)}`
       : tabTitle(entry);
-    open.addEventListener("click", () => tabBridge?.switchTo(entry.tab));
+    open.addEventListener("click", (e) => {
+      if (e.altKey) besidePane(entry.tab);
+      tabBridge?.switchTo(entry.tab);
+    });
 
     const close = actionButton("×", FA.closeSession);
     close.classList.add("tab-close");
@@ -531,6 +545,8 @@ export function setChrome(cwd, cell = null) {
     u.projChip.title = path;
   }
   syncHome(target);
+  // The start page's folder chip (look.js) follows the window's folder.
+  document.dispatchEvent(new Event("pcg:cwd"));
 }
 
 /* --- home / empty state: the TUI's welcome box ------------------------------
@@ -977,6 +993,24 @@ export function switchToTab(tab) {
   return tabBridge?.switchTo(tab);
 }
 
+/* The start page's folder chip (js/look.js, Desktop's «Project or folder ⌄"):
+   the folder a conversation started there runs in, its display name, and the
+   picker that changes it WITHOUT opening anything. null when nothing is picked. */
+export function homeFolder() {
+  return currentCwd ? { path: currentCwd, name: displayName(currentCwd) } : null;
+}
+
+export async function pickFolderOnly() {
+  try {
+    const path = remote ? (await pickServerFolder(currentCwd))?.path
+                        : (await api("/api/project/pick", {})).path;
+    return path ? { path, name: displayName(path) } : null;
+  } catch (err) {
+    bubble("error", FA.sendFailed);
+    return null;
+  }
+}
+
 export async function chooseProject(path) {
   let folder = (path ?? "").trim();
   if (!folder) {
@@ -1226,8 +1260,9 @@ function sessionRow(sess, projPath, isCurrent, { showProject = false } = {}) {
   when.dataset.t = String(sess.modified);
   when.title = whenLabel(sess.modified);
   btn.append(when);
-  btn.addEventListener("click", () => {
+  btn.addEventListener("click", (e) => {
     if (sess.unread) sessionMeta(sess.session_id, { unread: false });
+    if (e.altKey) besidePane(liveTab);
     if (liveTab) tabBridge?.switchTo(liveTab);
     else resumeSession(sess.session_id, projPath, sess.worktree);
   });
@@ -2157,9 +2192,9 @@ async function switchProject(folder, worktree) {
    message - typed into that pane's own composer and submitted there, so it
    takes exactly the path a typed message takes (attachments, queueing, ZWNJ).
    No folder yet → false, and the caller opens the new-session page instead. */
-export function startConversation(text) {
-  if (!currentCwd) return false;
-  switchProject(currentCwd).then(async (tab) => {
+export function startConversation(text, folder = currentCwd) {
+  if (!folder) return false;
+  switchProject(folder).then(async (tab) => {
     if (!tab) return;
     for (let i = 0; i < 40; i++) {
       const cell = (tabBridge?.cells?.() ?? []).find((c) => c.tab === tab);

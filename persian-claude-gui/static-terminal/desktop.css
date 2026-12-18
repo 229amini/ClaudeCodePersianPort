@@ -239,7 +239,31 @@
   block-size: 20px;
   color: var(--app-primary-foreground);
 }
-:root[data-look="desktop"] .side-actions .layout-btn { display: none; }
+/* «چیدمان قاب‌ها» and «نمایش فهرست» are nav rows too, under «گفتگوی جدید»
+   (js/look.js writes their words). Hiding them (07a5c7d) took away the only
+   button that puts several conversations side by side - Desktop's split view
+   has its own entries, so ours keeps one. */
+:root[data-look="desktop"] .side-actions .layout-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  inline-size: auto;
+  min-height: 40px;
+  padding: 0 12px;
+  gap: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--app-primary-foreground);
+}
+:root[data-look="desktop"] .side-actions .layout-btn:hover,
+:root[data-look="desktop"] .side-actions .layout-btn[aria-expanded="true"] { background: var(--app-list-hover-background); }
+:root[data-look="desktop"] .side-actions .layout-btn svg { flex: none; inline-size: 20px; block-size: 20px; }
+.d-nav-label { display: none; }
+:root[data-look="desktop"] .d-nav-label { display: inline; }
+:root[data-look="desktop"] body.rail .d-nav-label { display: none; }
 :root[data-look="desktop"] .side-search {
   inline-size: calc(100% - 16px);
   margin: 0 8px 12px;
@@ -343,7 +367,19 @@
   background: var(--app-input-background);
   border-radius: 16px;
 }
-:root[data-look="desktop"] .d-home-chin { display: flex; padding: 8px 4px 0; }
+:root[data-look="desktop"] .d-home-chin { display: flex; align-items: center; gap: 8px; padding: 8px 4px 0; }
+:root[data-look="desktop"] .d-home-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  max-inline-size: 60%;
+  font-size: 14px;
+  color: var(--app-primary-foreground);
+}
+:root[data-look="desktop"] .d-home-folder bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-look="desktop"] .d-home-folder svg { flex: none; }
+:root[data-look="desktop"] .d-home-more { margin-inline-start: auto; font-size: 14px; }
 :root[data-look="desktop"] .d-home-more { color: var(--app-secondary-foreground); }
 }
 
