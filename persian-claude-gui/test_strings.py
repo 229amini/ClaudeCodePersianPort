@@ -102,6 +102,7 @@ ALLOWED_LATIN = {
     "a",   # alt+a, the Activity panel (js/activity.js)
     # names
     "claude", "code", "anthropic", "json", "md",
+    "desktop",   # «مثل Claude Desktop», the product the look copies (settings page)
     # the protocol's own name, as the user's config and the CLI's /mcp spell it
     # (the composer bar's «اتصال‌ها», 2026-09-29)
     "mcp",

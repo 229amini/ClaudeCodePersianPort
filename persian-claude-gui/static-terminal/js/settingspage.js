@@ -241,6 +241,9 @@ export function initSettingsPage() {
     ["normal", FA.viewModes.normal], ["focus", FA.viewModes.focus],
     ["thinking", FA.viewModes.thinking], ["verbose", FA.viewModes.verbose],
   ]), FA.setViewModeHint));
+  card.append(field(FA.setLook, seg("view.look", [
+    ["desktop", FA.looks.desktop], ["classic", FA.looks.classic],
+  ]), FA.setLookHint));
   card.append(field(FA.setWidth, seg("view.width", [
     ["narrow", FA.widths.narrow], ["medium", FA.widths.medium],
     ["wide", FA.widths.wide], ["full", FA.widths.full],

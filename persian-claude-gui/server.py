@@ -4155,6 +4155,7 @@ UI_SETTINGS = {
     "sidebar.sort": ("recent", "name"),
     "view.mode": ("normal", "focus", "thinking", "verbose"),
     "view.width": ("narrow", "medium", "wide", "full"),
+    "view.look": ("desktop", "classic"),
     "keys.enterNewline": (True, False),
     "notify.done": (True, False),
     "notify.needs": (True, False),

@@ -32,12 +32,12 @@ sys.path.insert(0, str(HERE))
 import shots  # noqa: E402
 from test_layout import boot_server, hold_sse  # noqa: E402
 
-FONT_STEPS = (11, 12, 13, 14, 16, 20)
+FONT_STEPS = (11, 12, 13, 14, 16, 20, 32)   # 32: the start page greeting (desktop look)
 SPACE_STEPS = (0, 2, 4, 8, 12, 16, 20, 24, 32)
 LAYOUT_FLOOR = 32
-RADIUS_STEPS = (0, 4, 6, 8)
-CONTROL_STEPS = (24, 28, 32)
-ICON_STEPS = (14, 16)
+RADIUS_STEPS = (0, 4, 6, 8, 12, 16)   # 12/16: Desktop cards, bubble, composer (wiki/desktop-look.md)
+CONTROL_STEPS = (24, 28, 32, 36)   # 36: Desktop title-bar buttons
+ICON_STEPS = (14, 16, 20)   # 20: Desktop nav and title-bar icons
 SIZES = ((1280, 800), (1052, 711))
 
 SCALE_JS = r"""

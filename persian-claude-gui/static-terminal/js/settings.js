@@ -22,6 +22,7 @@ export const DEFAULTS = {
   "sidebar.sort": "recent",
   "view.mode": "normal",
   "view.width": "medium",
+  "view.look": "desktop",
   "keys.enterNewline": false,
   "notify.done": true,
   "notify.needs": true,

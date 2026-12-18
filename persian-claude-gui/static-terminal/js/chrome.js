@@ -340,6 +340,7 @@ function paintCells() {
     // window's home; with conversations open elsewhere it is a free slot.
     if (u.emptyLine) {
       const home = !openTabs.length;
+      cell.root.dataset.home = String(home);   // desktop.css: the start page
       u.emptyLine.textContent = home ? FA.homeLine : FA.paneEmpty;
       u.emptyBtn.textContent = home ? FA.homeBtn : FA.paneEmptyBtn;
     }
@@ -2151,6 +2152,32 @@ async function switchProject(folder, worktree) {
    never closed the conversation it was typed in - that one is still open in
    its own tab - so «برگرداندن» closes the fresh one and goes back. Offered as
    a line in the fresh conversation, which is where the person is looking. */
+/* The start page's box (js/look.js, Desktop's «What's up next»): a fresh
+   conversation in the folder this window is in, with `text` as its first
+   message - typed into that pane's own composer and submitted there, so it
+   takes exactly the path a typed message takes (attachments, queueing, ZWNJ).
+   No folder yet → false, and the caller opens the new-session page instead. */
+export function startConversation(text) {
+  if (!currentCwd) return false;
+  switchProject(currentCwd).then(async (tab) => {
+    if (!tab) return;
+    for (let i = 0; i < 40; i++) {
+      const cell = (tabBridge?.cells?.() ?? []).find((c) => c.tab === tab);
+      const form = cell?.root?.querySelector("form.composer");
+      const input = form?.querySelector(".input");
+      if (input) {
+        input.value = text;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.focus();
+        form.requestSubmit();
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  });
+  return true;
+}
+
 export function newChatHere() {
   if (!currentCwd) return false;
   const from = { tab: openActive, session: currentSession, path: currentCwd };

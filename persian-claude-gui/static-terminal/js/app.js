@@ -74,6 +74,7 @@ import { makeActivity } from "./activity.js";
 import { makeSidePanel } from "./sidepanel.js";
 import { loadSettings, getSetting } from "./settings.js";
 import { initViewMode } from "./viewmode.js";
+import { initLook } from "./look.js";
 import { initSettingsPage, openSettings, settingsOpen, closeSettings } from "./settingspage.js";
 import { initQuickOpen, toggleQuickOpen } from "./quickopen.js";
 import { initZoom, readPref, writePref, cssPx } from "./prefs.js";
@@ -1584,6 +1585,7 @@ initNewSession({
 initChrome();
 initSettingsPage();
 initViewMode();
+initLook(() => openNewSession());
 // After every listener above is registered: the answer repaints them all.
 if (token) loadSettings();
 initZoom();

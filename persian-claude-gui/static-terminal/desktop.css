@@ -1,0 +1,399 @@
+/* =========================================================================
+   THE CLAUDE DESKTOP LOOK (2026-12-18, wiki/desktop-look.md).
+
+   The user's bar: this edition must look and behave like Claude Desktop's
+   Code tab, mirrored for RTL - the measured values, not "something like it".
+   Every number below is from Desktop 19.39161.1 (screenshots + the UI
+   Automation tree, CSS px = physical / 1.25 on the measuring PC).
+
+   Scoped to :root[data-look="desktop"] (js/settings.js `view.look`, the
+   default). «ظاهر قبلی» in the settings page removes the attribute and the
+   edition is exactly what it was before this file existed.
+
+   Its own cascade layer, after `components` and before `spec`: it beats every
+   component rule by layer order alone (no !important, no specificity race),
+   and the BiDi contract in `spec` still outranks it.
+   ========================================================================= */
+
+@layer desktop {
+:root[data-look="desktop"] {
+  /* Colours, measured (wiki/desktop-look.md §Colours). */
+  --app-primary-background: #191919;
+  --app-secondary-background: #191919;
+  --app-input-background: #303030;
+  --app-input-border: #303030;
+  --app-menu-background: #303030;
+  --app-primary-border-color: #303030;
+  --app-list-hover-background: #2a2a2a;
+  --app-list-active-background: #404040;
+  --app-list-active-foreground: #f2f2f2;
+  --app-primary-foreground: #f0f0f0;
+  --app-secondary-foreground: #9c9c9c;
+  --fg-faint: #8e8e8e;
+  --d-side: #1f1f1f;
+  --d-bubble: #252525;
+  --d-code: #2a2a2a;
+  --d-add: #32d74b;
+  /* Type: prose 16 (Desktop's 1rem prose), chrome 14. */
+  --app-body-font-size: 16px;
+  --app-font-size: 14px;
+  /* The text column stays 680 (640 of text inside the 20px gutters): Desktop's
+     ~565 of Latin text holds about what 640 of Persian does. */
+  --log-gap: 16px;
+  --d-radius: 12px;
+}
+
+/* --- the window: flat, no ground, no cards --------------------------------- */
+:root[data-look="desktop"] body.app {
+  gap: 0;
+  padding: 0;
+  background: var(--app-primary-background);
+}
+:root[data-look="desktop"] #sidebar {
+  background: var(--d-side);
+  border: 0;
+  border-inline-end: 1px solid var(--app-primary-border-color);
+  border-radius: 0;
+}
+:root[data-look="desktop"] .cell {
+  border: 0;
+  border-radius: 0;
+  background: var(--app-primary-background);
+}
+:root[data-look="desktop"] #grid:not([data-split="1"]) .cell { border: 1px solid var(--app-primary-border-color); }
+:root[data-look="desktop"] #activity,
+:root[data-look="desktop"] #sidepanel {
+  border: 0;
+  border-inline-start: 1px solid var(--app-primary-border-color);
+  border-radius: 0;
+  background: var(--app-primary-background);
+}
+
+/* --- the title bar over a conversation: 56 tall, title + «…» ---------------- */
+:root[data-look="desktop"] .topbar {
+  min-height: 56px;
+  padding: 0 20px;
+  border-radius: 0;
+  color: var(--app-primary-foreground);
+}
+:root[data-look="desktop"] .topbar-title {
+  font-size: 16px;
+  font-weight: 400;
+}
+:root[data-look="desktop"] .topbar-name { font-size: 14px; }
+:root[data-look="desktop"] .pane-actions { gap: 4px; opacity: 1; }
+:root[data-look="desktop"] .pane-btn {
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 8px;
+  color: var(--app-primary-foreground);
+}
+:root[data-look="desktop"] .pane-btn svg { inline-size: 20px; block-size: 20px; }
+
+/* --- the transcript --------------------------------------------------------- */
+/* No timeline: Desktop's answers carry no dot and no rail. */
+:root[data-look="desktop"] .log > :is(.msg.assistant:not(.side), details.card, .pulse, .recap, .todos, .msg.agent-note) {
+  padding-right: 0;
+}
+:root[data-look="desktop"] .log > :is(.msg.assistant:not(.side), details.card, .pulse, .recap, .todos, .msg.agent-note)::before,
+:root[data-look="desktop"] .log > :is(.msg.assistant:not(.side), details.card, .pulse, .recap, .todos, .msg.agent-note)::after {
+  content: none;
+}
+:root[data-look="desktop"] .msg.assistant { line-height: 1.8; }
+
+/* Your message: a #252525 bubble, no border, round corners, roomy. */
+:root[data-look="desktop"] .msg.user:not(.side) {
+  max-width: min(85%, 62ch);
+  background: var(--d-bubble);
+  border: 0;
+  border-radius: 16px;
+  padding: 12px 20px;
+  line-height: 1.8;
+}
+
+/* Inline code: a quiet #2a2a2a chip. */
+:root[data-look="desktop"] .msg :not(pre) > code {
+  background: var(--d-code);
+  border: 0;
+  border-radius: 4px;
+  color: var(--app-primary-foreground);
+}
+:root[data-look="desktop"] .msg pre {
+  background: var(--app-primary-background);
+  border: 1px solid var(--d-code);
+  border-radius: var(--d-radius);
+}
+
+/* A run of steps: one grey line, then a bordered card when opened. */
+:root[data-look="desktop"] .log details.card {
+  border-color: var(--d-code);
+  border-radius: var(--d-radius);
+  background: var(--app-primary-background);
+}
+:root[data-look="desktop"] .log details.card > summary,
+:root[data-look="desktop"] .log .run > summary {
+  color: var(--app-secondary-foreground);
+}
+:root[data-look="desktop"] .d-add,
+:root[data-look="desktop"] .log .add,
+:root[data-look="desktop"] .d-plus { color: var(--d-add); }
+
+/* The turn's changed files: a bordered list, no header. */
+:root[data-look="desktop"] .change-card {
+  background: transparent;
+  border: 1px solid var(--d-code);
+  border-radius: var(--d-radius);
+}
+
+/* --- the composer: a #303030 box, no border, controls under it ------------- */
+:root[data-look="desktop"] .comp-box {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+:root[data-look="desktop"] .comp-box:focus-within { box-shadow: none; }
+:root[data-look="desktop"] .comp-line {
+  align-items: center;
+  min-block-size: 56px;
+  padding: 8px 12px;
+  background: var(--app-input-background);
+  border: 1px solid transparent;
+  border-radius: 16px;
+}
+/* The posture still shows on the box when it is risky - Desktop's own mode
+   colours the composer the same way - and nowhere else. */
+:root[data-look="desktop"] .comp-box:has(.posture-chip:is([data-posture="autoApprove"], [data-posture="bypassPermissions"])) .comp-line {
+  border-color: var(--app-error-foreground);
+}
+:root[data-look="desktop"] .comp-box:has(.posture-chip[data-posture="plan"]) .comp-line {
+  border-color: var(--app-focus-border);
+}
+:root[data-look="desktop"] .comp-mark { display: none; }
+:root[data-look="desktop"] .comp-line .input {
+  font-size: 16px;
+  line-height: 1.6;
+}
+:root[data-look="desktop"] .comp-row {
+  border: 0;
+  padding: 8px 4px 0;
+  background: transparent;
+}
+/* «+» moved INTO the box by js/look.js: a 32px ghost button at its start. */
+:root[data-look="desktop"] .comp-line > .bar-plus-btn {
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--app-primary-foreground);
+}
+:root[data-look="desktop"] .comp-line > .bar-plus-btn svg { inline-size: 20px; block-size: 20px; }
+/* Send: Claude's orange rounded square with an up arrow (js/look.js swaps the
+   glyph); shown only when there is text, like Desktop. Stop: a white square. */
+:root[data-look="desktop"] .comp-act {
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 0;
+  border-radius: 8px;
+}
+:root[data-look="desktop"] :is(.comp-act.send, .d-home-send) {
+  background: var(--app-claude-orange);
+  color: #fff;
+}
+:root[data-look="desktop"] :is(.comp-act.send, .d-home-send):disabled { visibility: hidden; }
+:root[data-look="desktop"] .comp-act.stop { background: none; color: #fff; }
+
+/* The chips under the box: plain text, Desktop's chin. */
+:root[data-look="desktop"] .comp-row .bar-chip {
+  border: 0;
+  background: none;
+  font-size: 14px;
+  color: var(--app-primary-foreground);
+}
+:root[data-look="desktop"] .comp-row .bar-chip:hover { background: var(--app-list-hover-background); }
+:root[data-look="desktop"] .model-chip-effort { color: var(--app-secondary-foreground); }
+
+/* --- the sidebar ----------------------------------------------------------- */
+:root[data-look="desktop"] .side-head { padding: 12px 16px 8px; }
+:root[data-look="desktop"] .side-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin: 0 8px 4px;
+}
+/* «گفتگوی جدید» and «جست‌وجو» are nav rows: icon, 16px text, 40 tall. */
+:root[data-look="desktop"] .new-chat {
+  min-height: 40px;
+  padding: 0 12px;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 400;
+  border-radius: 8px;
+}
+:root[data-look="desktop"] .new-chat svg {
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--app-primary-foreground);
+}
+:root[data-look="desktop"] .side-actions .layout-btn { display: none; }
+:root[data-look="desktop"] .side-search {
+  inline-size: calc(100% - 16px);
+  margin: 0 8px 12px;
+  min-height: 40px;
+  padding-right: 44px;
+  border: 0;
+  border-radius: 8px;
+  background-color: transparent;
+  background-position: right 12px center;
+  background-size: 20px 20px;
+  font-size: 16px;
+}
+:root[data-look="desktop"] .side-search:hover { background-color: var(--app-list-hover-background); }
+:root[data-look="desktop"] .side-search::placeholder { color: var(--app-primary-foreground); }
+:root[data-look="desktop"] .side-search:focus { background-color: var(--app-list-hover-background); }
+
+/* Group headings: 12px grey, Desktop's «ClaudeCodePersianPort ⌄». */
+:root[data-look="desktop"] .side-title {
+  margin: 16px 16px 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--app-secondary-foreground);
+}
+:root[data-look="desktop"] .count-pill {
+  background: none;
+  padding: 0;
+  min-inline-size: 0;
+  color: var(--app-secondary-foreground);
+}
+:root[data-look="desktop"] .proj-head {
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--app-secondary-foreground);
+}
+:root[data-look="desktop"] .proj[data-current="true"] .proj-head { color: var(--app-secondary-foreground); }
+
+/* Conversation rows: 16px text, 40 tall, selection a neutral #404040. */
+:root[data-look="desktop"] .sess,
+:root[data-look="desktop"] .tab-row .tab-open {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 16px;
+}
+:root[data-look="desktop"] .proj-sessions li,
+:root[data-look="desktop"] .tab-row,
+:root[data-look="desktop"] .proj-top { border-radius: 8px; }
+:root[data-look="desktop"] .proj-sessions li[data-current="true"] .sess-preview,
+:root[data-look="desktop"] .tab-row[data-current="true"] .tab-name { font-weight: 400; }
+:root[data-look="desktop"] .sess-when { font-size: 13px; }
+
+:root[data-look="desktop"] .side-item {
+  min-height: 40px;
+  gap: 12px;
+  font-size: 16px;
+  border-radius: 8px;
+}
+:root[data-look="desktop"] .side-item svg { inline-size: 20px; block-size: 20px; }
+
+/* --- the start page: Desktop's greeting ------------------------------------ */
+:root[data-look="desktop"] .d-greet {
+  margin: 0 0 24px;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--app-primary-foreground);
+  text-align: center;
+}
+:root:not([data-look="desktop"]) .d-greet { display: none; }
+}
+
+@layer desktop {
+/* --- the start page box (js/look.js) --------------------------------------- */
+.d-home, .d-greet { display: none; }
+:root[data-look="desktop"] .cell[data-home="true"] .d-greet { display: block; }
+:root[data-look="desktop"] .cell[data-home="true"] .d-home {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(100%, 680px);
+}
+:root[data-look="desktop"] .cell[data-home="true"] :is(.empty-line, .empty-btn) { display: none; }
+:root[data-look="desktop"] .d-home-line .d-home-input {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 32px;
+  resize: none;
+  border: 0;
+  background: none;
+  color: var(--app-primary-foreground);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+  outline: none;
+}
+:root[data-look="desktop"] .d-home-line {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-block-size: 56px;
+  padding: 12px;
+  background: var(--app-input-background);
+  border-radius: 16px;
+}
+:root[data-look="desktop"] .d-home-chin { display: flex; padding: 8px 4px 0; }
+:root[data-look="desktop"] .d-home-more { color: var(--app-secondary-foreground); }
+}
+
+@layer desktop {
+/* --- second pass, against the shots (2026-12-18) ---------------------------- */
+/* Desktop's sidebar is wide (363 at 1600); 300 here, and only where the
+   window has room - below 1000px the narrow-window widths in style.css win.
+   300 also keeps the column's centring gutters on the scale at every shot
+   size (264-320 put them at 26-28px). */
+@media (min-width: 1001px) {
+  :root[data-look="desktop"] body.app:not(.rail) { --side-w: 300px; }
+}
+:root[data-look="desktop"] .cell[data-home="true"] .empty-pane { inline-size: min(100% - 40px, 680px); }
+:root[data-look="desktop"] .cell[data-home="true"] .d-home { inline-size: 100%; }
+
+/* A run of steps reads at prose size in grey, like «Created hello.txt, ran a
+   command +1 ›»; its counts are the green/red of the same line. */
+:root[data-look="desktop"] details.card.run > summary { font-size: 16px; gap: 8px; }
+:root[data-look="desktop"] .run-stat { font-size: 16px; }
+:root[data-look="desktop"] .msg :not(pre) > code { font-size: 14px; padding: 2px 4px; }
+
+/* The turn's change card: Desktop has no header row - the files ARE the card. */
+:root[data-look="desktop"] .change-card { font-size: 16px; padding: 4px; }
+/* Desktop's card has no header; ours keeps its count and total as one quiet
+   line - the colleague reads «۲ فایل ویرایش شد» there (test_marks measures it). */
+:root[data-look="desktop"] .change-head {
+  padding: 4px 16px;
+  font-size: 14px;
+  color: var(--app-secondary-foreground);
+  background: transparent;
+  border: 0;
+}
+:root[data-look="desktop"] .change-row { min-block-size: 44px; padding: 0 16px; border-radius: 8px; }
+:root[data-look="desktop"] .change-file { font-family: inherit; font-size: 16px; }
+}
+
+@layer desktop {
+/* Several panes: Desktop's split view keeps the headers compact. One pane
+   keeps the measured 56/36. */
+:root[data-look="desktop"] #grid:not([data-split="1"]) .topbar { min-height: 36px; padding: 0 12px; }
+:root[data-look="desktop"] #grid:not([data-split="1"]) .pane-btn { inline-size: 28px; block-size: 28px; }
+:root[data-look="desktop"] #grid:not([data-split="1"]) .pane-btn svg { inline-size: 16px; block-size: 16px; }
+:root[data-look="desktop"] #grid:not([data-split="1"]) .topbar-title { font-size: 14px; }
+/* Split cells are short (a 1000x700 window gives a 2x2 cell ~330px): the
+   composer goes back to the pane's own density so the conversation keeps
+   its share of the column (test_split LOG_SHARE). */
+:root[data-look="desktop"] #grid:not([data-split="1"]) .comp-line { min-block-size: 40px; padding: 4px 8px; border-radius: 12px; }
+:root[data-look="desktop"] #grid:not([data-split="1"]) .comp-line .input { font-size: 14px; line-height: 1.5; }
+:root[data-look="desktop"] #grid:not([data-split="1"]) .comp-row { padding: 0 4px; }
+:root[data-look="desktop"] #grid:not([data-split="1"]) .composer { padding-block-end: 4px; }
+:root[data-look="desktop"] #grid:not([data-split="1"]) .comp-line > .bar-plus-btn,
+:root[data-look="desktop"] #grid:not([data-split="1"]) .comp-act { inline-size: 28px; block-size: 28px; }
+}

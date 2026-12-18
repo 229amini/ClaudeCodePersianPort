@@ -307,6 +307,17 @@ window.FA = {
   qoSidePanel: "پنل کناری",
   /* The settings page (js/settingspage.js). */
   settingsTitle: "تنظیمات",
+  /* The Claude Desktop look (desktop.css, js/look.js). */
+  setLook: "ظاهر",
+  looks: {
+    desktop: "مثل Claude Desktop",
+    classic: "ظاهر قبلی",
+  },
+  setLookHint: "ظاهر قبلی همان چیدمان کارتی نسخه‌های پیش است؛ کارها و کلیدها در هر دو یکی است.",
+  homeGreet: "امروز روی چه کار کنیم؟",
+  homeAsk: "کاری بخواهید یا سؤالی بپرسید",
+  homeSend: "شروع گفتگو",
+  homeMore: "گزینه‌های بیشتر…",
   settingsClose: "بستن (Esc)",
   setView: "نمایش گفتگو",
   setViewMode: "حالت پیش‌فرض",

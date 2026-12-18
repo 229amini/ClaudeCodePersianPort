@@ -650,10 +650,14 @@ def main() -> int:
                 elif m["rowGap"] > 14:
                     failures.append(f"{where}: a project row's count sits {m['rowGap']}px in "
                                     "from the row's end - hidden row buttons are holding space")
-                if abs(side["x"] + side["w"] - (m["clientW"] - GUTTER)) > 1:
+                # 2026-12-18: the Claude Desktop look (the default) is flat -
+                # the sidebar sits on the window's edge and the stage starts at
+                # its other edge, no ground showing between them.
+                flat = 0
+                if abs(side["x"] + side["w"] - (m["clientW"] - flat)) > 1:
                     failures.append(f"{where}: the sidebar is not one gutter off the right "
                                     f"edge (x={side['x']} w={side['w']} of {m['clientW']})")
-                if abs(stage["x"] - GUTTER) > 1:
+                if abs(stage["x"] - flat) > 1:
                     failures.append(f"{where}: the stage does not start one gutter off the "
                                     f"left edge (x={stage['x']})")
                 # F5: the drawer's insets follow the sidebar's side, and one
