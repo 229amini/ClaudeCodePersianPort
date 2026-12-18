@@ -66,6 +66,9 @@ window.fetch = async (url, init) => {
   if (u.startsWith("/api/projects")) return json({ projects: [] });
   if (u.startsWith("/api/agents")) return json({ agents: [] });
   if (u.startsWith("/api/session")) return json({ events: [] });
+  if (u.startsWith("/api/changes/undo")) {
+    return json(body?.dry_run ? { ok: true, files: ["C:\\kar\\a.js", "C:\\kar\\b.md"] } : { ok: true });
+  }
   if (u.startsWith("/api/pins")) {
     if (body) {
       pins = pins.filter((p) => p.uuid !== body.uuid);
@@ -167,6 +170,21 @@ const iso = (ms) => new Date(ms).toISOString();
       && charX(a.firstChild, 0) < charX(a.firstChild, 1)
       && charX(d.firstChild, 0) < charX(d.firstChild, 1);
   }) && (card?.querySelectorAll(".change-stat").length ?? 0) === 3;
+  // «برگرداندن»: a dry run first, its files listed, nothing undone until asked.
+  { const undoCalls = () => calls.filter((c) => c.url === "/api/changes/undo");
+    card?.querySelector(".change-undo-btn")?.click(); await sleep(60);
+    const dry = undoCalls()[0]?.body;
+    const names = [...(card?.querySelectorAll(".change-undo-list bdi.path") ?? [])]
+      .map((n) => n.textContent + ":" + n.dir).join(",");
+    const go = card?.querySelector(".change-undo-btn.is-danger");
+    out.undoAsk = !!dry && dry.tab === "t1" && dry.uuid === "u-user1" && dry.dry_run === true
+      && undoCalls().length === 1 && names === "a.js:ltr,b.md:ltr" && document.activeElement === go;
+    out.undoAskWhy = JSON.stringify(dry) + " " + names + " " + undoCalls().length;
+    go?.click(); await sleep(60);
+    const real = undoCalls()[1]?.body;
+    out.undoDone = !!real && real.dry_run === false && real.uuid === "u-user1"
+      && card?.querySelector(".change-undo-note")?.textContent === FA.undoDone.replace("{n}", "۲");
+    out.undoDoneWhy = JSON.stringify(real) + " " + card?.querySelector(".change-undo")?.textContent; }
   // pcg-lw0: the settled turn's last answer carries its row without a hover.
   const a1 = byUuid("u-a1");
   const a1acts = a1?.querySelector(":scope > .msg-acts");
@@ -307,6 +325,10 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
           "two refused edits left out)",
           m.get("cardRows") == "a.js:+3−1,b.md:+3−0", str(m.get("cardRows")))
     check("every «+A −D» draws left to right, sign before digits", m.get("statLtr"))
+    check("«برگرداندن» asks the CLI's dry run for THIS turn and lists its files, LTR, "
+          "before anything is undone", m.get("undoAsk"), str(m.get("undoAskWhy")))
+    check("...and «برگردان» undoes them for real and says how many",
+          m.get("undoDone"), str(m.get("undoDoneWhy")))
     check("the row under a turn's last answer is drawn without a hover", m.get("turnLast"))
     check("a change row opens a panel after the transcript, in the same pane", m.get("diffOpen"))
     check("...BESIDE it: the transcript narrows to a readable column, the panel takes "

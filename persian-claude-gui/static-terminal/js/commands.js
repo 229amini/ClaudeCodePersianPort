@@ -254,7 +254,7 @@ function branch(arg, cell) {
    to just before it, in place, with its words back in the prompt. -p refuses
    the command as text; the server drives the control subtype
    (server.py rewind_session) and chrome.js draws the column again. Files are
-   not put back: rewind_files is gated off on this build.
+   not put back here; that is the change card's «برگرداندن تغییرها» (rewind_files).
 
    The list is the person's messages this column has drawn, newest first (the
    TUI's order). A turn in flight cannot be cut — the CLI says turn_running —

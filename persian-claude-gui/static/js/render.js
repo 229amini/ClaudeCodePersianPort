@@ -1215,7 +1215,13 @@ function flushEdits() {
     }),
   }));
   state.turnEdits = new Map();
-  append(changeCard(files));
+  // «برگرداندن»: this turn's message, as the CLI knows it, and this tab.
+  const said = log ? [...log.querySelectorAll(":scope > .msg.user[data-uuid]:not(.side)")].pop() : null;
+  const uuid = said?.dataset.uuid, tab = state.tab;
+  const undo = uuid && tab
+    ? (dry) => api("/api/changes/undo", { tab, uuid, dry_run: dry })
+    : null;
+  append(changeCard(files, undo));
 }
 
 /* The end of a replayed history: its last turn has no settle to flush it. */

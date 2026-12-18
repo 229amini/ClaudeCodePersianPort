@@ -481,10 +481,17 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
           and m.get("cliAuto") not in names, f"{names}")
     web = (HERE / "static" / "strings.fa.js").read_text(encoding="utf-8")
     check("...in the web edition too", 'postureAutoApprove: "تأیید همه"' in web)
-    helps = [(HERE / d / "help.html").read_text(encoding="utf-8") for d in ("static", "static-terminal")]
-    check("both guides name it «تأیید همه» and say it is not the CLI's own Auto",
-          all("<b>تأیید همه</b>" in h and "<li><b>خودکار</b>" not in h
-              and "این حالت «خودکار» خود کلاد نیست" in h for h in helps))
+    web_help, term_help = [(HERE / d / "help.html").read_text(encoding="utf-8")
+                           for d in ("static", "static-terminal")]
+    # Since 2026-12-18 the terminal edition also offers the CLI's OWN auto mode
+    # as «خودکار» (server.py POSTURES "auto"), a separate row from «تأیید همه».
+    # The web edition has no such row, so its guide still says the two differ.
+    check("both guides name it «تأیید همه»; the web one says it is not the CLI's "
+          "Auto, the terminal one lists «خودکار» (the CLI's Auto) as its own row",
+          "<b>تأیید همه</b>" in web_help and "<li><b>خودکار</b>" not in web_help
+          and "این حالت «خودکار» خود کلاد نیست" in web_help
+          and "<li><b>تأیید همه</b>" in term_help and "<li><b>خودکار</b>" in term_help
+          and "نگهبان" in term_help.split("<li><b>خودکار</b>")[1].split("</li>")[0])
 
     # 4. fork from a message
     check("an answer offers «گفتگوی تازه از اینجا», a user message the before-it version",

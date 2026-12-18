@@ -2179,6 +2179,46 @@ def spill_images(entry: dict | None) -> list[str]:
     return images
 
 
+def spawn_env() -> dict:
+    """The CLI's environment: ours, plus file checkpoints. -p keeps no file
+    backups unless CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING is set (the Agent
+    SDK's enableFileCheckpointing); with it, `rewind_files` puts a turn's files
+    back, a resume included (measured 2026-12-18, CLI 2.1.340,
+    wiki/cli-stream-json-findings.md §5.6). Backups go to
+    ~/.claude/file-history/<session>/, the same place the TUI keeps them."""
+    env = dict(os.environ)
+    env.setdefault("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING", "1")
+    return env
+
+
+def undo_files(session: "ClaudeSession", target: str, dry_run: bool) -> dict:
+    """Put the files back the way they were before the person's message
+    `target` — the CLI's own `rewind_files`, the TUI's «restore code». A dry
+    run names the files without touching them; the window shows that list and
+    asks before the real one. Every file the CLI tracked since `target` goes
+    back, later turns' edits to them included (the dry run's list says which).
+    The conversation itself is not cut."""
+    deadline = time.monotonic() + REWIND_BUSY_WAIT
+    while True:
+        try:
+            reply = session.control("rewind_files", user_message_id=target,
+                                     dry_run=bool(dry_run))
+        except RuntimeError:
+            return {"ok": False, "reason": "not running"}
+        answer = reply.get("response") or {}
+        reason = answer.get("reason") or answer.get("error") or reply.get("error")
+        if reason == "turn_running" and time.monotonic() < deadline:
+            time.sleep(0.5)
+            continue
+        break
+    if reply.get("subtype") == "error" or not answer.get("canRewind"):
+        return {"ok": False, "reason": reason or "cannot"}
+    files = [f for f in answer.get("filesChanged") or [] if isinstance(f, str)]
+    return {"ok": True, "files": files,
+            "insertions": answer.get("insertions") or 0,
+            "deletions": answer.get("deletions") or 0}
+
+
 # A turn that has just settled still answers rewind_conversation with
 # `turn_running` for a moment (its Stop hooks); measured right after `result`.
 REWIND_BUSY_WAIT = 8.0
@@ -4899,6 +4939,7 @@ class ClaudeSession:
         self.proc = subprocess.Popen(
             [self.claude_bin, *args],
             cwd=str(self.cwd),
+            env=spawn_env(),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -7898,6 +7939,18 @@ class Handler(BaseHTTPRequestHandler):
                 # Even a rewind that stopped short took turns off the tail.
                 session.hub.hub.cut(session.hub.tab, result["cut"])
             self._send_json(HTTPStatus.OK, result)
+        elif parsed.path == "/api/changes/undo":
+            # The change card's «برگرداندن»: this conversation's files back to
+            # before one of the person's messages (undo_files). dry_run first.
+            session = self._target(tab)
+            if session is None:
+                return
+            target = (body.get("uuid") or "").strip()
+            if not MARK_ID_RE.match(target):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad uuid"})
+                return
+            self._send_json(HTTPStatus.OK,
+                            undo_files(session, target, body.get("dry_run", True)))
         elif parsed.path == "/api/session/delete":
             session_id = (body.get("session_id") or "").strip()
             if not session_id:

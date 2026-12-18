@@ -233,8 +233,9 @@ export function jumpTo(log, uuid) {
 /* --- 3. the per-turn change card --------------------------------------------- */
 
 /* files: [{path, added, removed, open}] in the order they were first edited.
-   `open()` is the row's own click: it opens that file's last edit. */
-export function changeCard(files) {
+   `open()` is the row's own click: it opens that file's last edit. `undo`,
+   when given, adds «برگرداندن» (undoRow below). */
+export function changeCard(files, undo = null) {
   const added = files.reduce((n, f) => n + (f.added || 0), 0);
   const removed = files.reduce((n, f) => n + (f.removed || 0), 0);
   const card = el("div", "change-card");
@@ -259,7 +260,59 @@ export function changeCard(files) {
     b.addEventListener("click", () => f.open?.());
     card.append(b);
   }
+  if (undo) card.append(undoRow(undo));
   return card;
+}
+
+/* «برگرداندن» (Codex's Revert, the TUI's «restore code»): `undo(dry)` posts
+   /api/changes/undo for this turn. The CLI's dry run names the files first —
+   later turns' edits to them go back too, so the list is what is asked about,
+   not this card's rows — and nothing is touched until «برگردان». */
+function undoRow(undo) {
+  const row = el("div", "change-undo");
+  const start = el("button", "change-undo-btn", FA.undoFiles);
+  start.type = "button";
+  row.append(start);
+  const say = (text, cls = "") => {
+    row.replaceChildren(el("span", "change-undo-note" + (cls ? " " + cls : ""), text));
+  };
+  start.addEventListener("click", async () => {
+    start.disabled = true;
+    let dry;
+    try { dry = await undo(true); } catch (err) { dry = null; }
+    if (!dry?.ok) {
+      return void say(dry?.reason === "turn_running" ? FA.undoBusy : FA.undoCannot, "is-error");
+    }
+    if (!dry.files?.length) return void say(FA.undoNothing);
+    const ask = el("div", "change-undo-ask");
+    ask.append(el("span", "change-undo-note", FA.undoAsk));
+    const list = el("ul", "change-undo-list");
+    for (const path of dry.files) {
+      const item = el("li");
+      const name = el("bdi", "path", path.split(/[\\/]/).pop() || path);
+      name.dir = "ltr";
+      name.title = path;
+      item.append(name);
+      list.append(item);
+    }
+    const go = el("button", "change-undo-btn is-danger", FA.undoConfirm);
+    const no = el("button", "change-undo-btn", FA.undoCancel);
+    go.type = no.type = "button";
+    const acts = el("div", "change-undo-acts");
+    acts.append(go, no);
+    ask.append(list, acts);
+    row.replaceChildren(ask);
+    go.focus();
+    no.addEventListener("click", () => { row.replaceChildren(start); start.disabled = false; start.focus(); });
+    go.addEventListener("click", async () => {
+      go.disabled = no.disabled = true;
+      let done;
+      try { done = await undo(false); } catch (err) { done = null; }
+      if (!done?.ok) return void say(FA.undoFailed, "is-error");
+      say(FA.undoDone.replace("{n}", faNum(dry.files.length)));
+    });
+  });
+  return row;
 }
 
 /* --- 4. the always-on row under a turn's last message --------------

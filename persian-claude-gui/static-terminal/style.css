@@ -5458,6 +5458,26 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
 .change-row .change-stat { margin-right: auto; }
 .change-stat { display: inline-flex; gap: 8px; font-variant-numeric: tabular-nums; }
 .change-go { color: var(--fg-muted); }   /* --fg-faint was 3.8:1 on the card */
+/* «برگرداندن» (marks.js undoRow): quiet until asked, the list then its two buttons. */
+.change-undo { display: flex; padding: 4px 8px; border-top: 1px solid var(--border); margin-top: 4px; }
+.change-undo-ask { display: flex; flex-direction: column; gap: 8px; inline-size: 100%; }
+.change-undo-note { color: var(--fg-muted); }
+.change-undo-note.is-error { color: var(--danger); }
+.change-undo-list { margin: 0; padding: 0 16px 0 0; display: flex; flex-direction: column; gap: 4px; }
+.change-undo-acts { display: flex; gap: 8px; }
+.change-undo-btn {
+  block-size: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+.change-undo-btn:hover, .change-undo-btn:focus-visible { background: var(--surface-2); }
+.change-undo-btn.is-danger { color: var(--danger); border-color: currentColor; }
+.change-undo-btn:disabled { opacity: .6; cursor: default; }
 
 /* pcg-lw0. The row under a turn's LAST message is always drawn, in flow and
    muted (the site's action row); every other message keeps it on hover. */

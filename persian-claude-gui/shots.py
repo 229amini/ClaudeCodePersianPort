@@ -56,7 +56,7 @@ SIZES = ((1852, 1044), (1280, 800), (1052, 711))
 SCENES = ("home", "conversation", "panes3", "panes4", "permission", "question", "panes6",
           "newsession",
           "newsession-pair", "bell", "changes", "layout", "queue",
-          "bar-model", "bar-slash", "bar-mode", "bar-usage", "bar-plus", "marks", "tasks", "lw0",
+          "bar-model", "bar-slash", "bar-mode", "bar-usage", "bar-plus", "marks", "tasks", "lw0", "undo",
           "search", "bar-style", "bar-switch", "audit", "ctx", "idle", "beforeafter", "accounts", "wall",
           "servers", "servers-add", "search-text", "activity",
           "sidepanel", "settings", "shortcuts", "quickopen", "sessmenu")
@@ -405,6 +405,31 @@ async function run() {
     await sleep(120);
     document.querySelector("#grid .cell .change-row")?.click();
     await sleep(200);
+    return;
+  }
+  if (SCENE === "undo") {
+    // The change card's «برگرداندن تغییرها», asked: the CLI's dry-run list
+    // and the two buttons (marks.js undoRow).
+    useTabs([TABS[0]], "t1");
+    APP.applyTabs({tabs: [TABS[0]], active: "t1"});
+    await sleep(60);
+    status("t1", TABS[0].cwd);
+    turn("t1", 1);
+    ev("t1", {type: "result", subtype: "success", is_error: false, duration_ms: 42000});
+    ev("t1", {type: "command_lifecycle", command_uuid: "u-t11", state: "completed"});
+    await sleep(120);
+    const real = window.fetch;
+    window.fetch = (url, opts) => {
+      if (!String(url).startsWith("/api/changes/undo")) return real(url, opts);
+      return Promise.resolve(new Response(JSON.stringify({ok: true,
+        files: ["C:\\Users\\kar\\site\\static\\strings.fa.js",
+                "C:\\Users\\kar\\site\\static\\style.css"]}),
+        {headers: {"Content-Type": "application/json"}}));
+    };
+    document.querySelector("#grid .cell .change-undo-btn")?.click();
+    await sleep(200);
+    document.querySelector("#grid .cell .change-card")?.scrollIntoView({block: "end"});
+    await sleep(80);
     return;
   }
   if (SCENE === "servers" || SCENE === "servers-add") {
