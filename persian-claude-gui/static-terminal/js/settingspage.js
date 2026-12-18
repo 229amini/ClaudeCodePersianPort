@@ -276,6 +276,10 @@ export function initSettingsPage() {
   card.append(heading(FA.setStop));
   card.append(field(FA.setStopWhat, toggle("stop.background", FA.stopBackground)));
 
+  // Claude Desktop's «Auto-continue when limits reset» (server.py wall.autoContinue).
+  card.append(heading(FA.setWall));
+  card.append(field(FA.setWallWhat, toggle("wall.autoContinue", FA.wallAutoContinue)));
+
   shortcutsBox = document.createElement("section");
   shortcutsBox.className = "set-shortcuts";
   shortcutsBox.append(heading(FA.setShortcuts, "set-shortcuts"));

@@ -29,6 +29,7 @@ export const DEFAULTS = {
   "notify.failed": true,
   "notify.flash": true,
   "stop.background": true,
+  "wall.autoContinue": true,
 };
 
 const values = {};

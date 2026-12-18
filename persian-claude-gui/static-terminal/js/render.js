@@ -116,18 +116,26 @@ const RESUME_TIME = new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: 
 
 function resumeRow(phase, at = null, account = null) {
   let row = [...log.querySelectorAll(".auto-resume")].at(-1);
-  if (phase === "armed" || !row || row.dataset.phase !== "armed") {
+  // A new row per wall (armed, or off); every later phase updates that row.
+  const reuse = row && (phase === "armed" ? row.dataset.phase === "off"
+    : phase !== "off" && row.dataset.phase === "armed");
+  if (!reuse) {
     row = bubble("assistant");
     row.classList.add("meta", "auto-resume");
   }
   row.dataset.phase = phase;
-  const text = phase === "armed"
-    ? FA.autoResumeArmed.replace("{t}", at ? RESUME_TIME.format(new Date(at * 1000)) : "")
+  // "off": the settings page's «ادامهٔ خودکار» is off (Claude Desktop's
+  // «Auto-continue when limits reset»), so nothing waits; one click waits out
+  // this wall anyway, and that row then becomes the armed one in place.
+  const when = at ? RESUME_TIME.format(new Date(at * 1000)) : "";
+  const text = phase === "armed" ? FA.autoResumeArmed.replace("{t}", when)
+    : phase === "off" ? FA.autoResumeOff.replace("{t}", when)
     : { fired: FA.autoResumeFired, cancelled: FA.autoResumeCancelled,
         stale: FA.autoResumeStale }[phase] ?? "";
   row.replaceChildren(phase === "fired" && account
     ? withMail(FA.autoResumeSwitched, account) : label(text, ""));
-  const action = { armed: ["cancel", FA.autoResumeCancel], stale: ["now", FA.autoResumeNow] }[phase];
+  const action = { armed: ["cancel", FA.autoResumeCancel], stale: ["now", FA.autoResumeNow],
+                   off: ["arm", FA.autoResumeArm] }[phase];
   if (action) {
     const tab = state.tab;
     const btn = document.createElement("button");

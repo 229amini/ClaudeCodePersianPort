@@ -4187,6 +4187,9 @@ UI_SETTINGS = {
     "notify.failed": (True, False),
     "notify.flash": (True, False),
     "stop.background": (True, False),
+    # Claude Desktop's «Auto-continue when limits reset» (on by default):
+    # off, a five-hour wall arms nothing and the row offers to wait instead.
+    "wall.autoContinue": (True, False),
 }
 
 
@@ -5483,17 +5486,26 @@ class ClaudeSession:
 
     # --- the wait at a usage wall (AUTO_RESUME_*) ---------------------------
 
-    def _arm_auto_resume(self, info: dict, generation: int) -> None:
+    def _arm_auto_resume(self, info: dict, generation: int, asked: bool = False) -> None:
         """A five-hour wall the CLI reported: wait for its reset, then go on.
 
         Only `rejected` + `five_hour`, like the TUI: a weekly wall or one more
         than a day out is not worth holding a turn open for. A second report
         of the same wall re-arms rather than stacking a second wait.
+
+        With the settings page's «ادامهٔ خودکار» off (wall.autoContinue) nothing
+        is armed: the row says so and offers the wait for THIS wall (`asked`,
+        the /api/auto_resume "arm" action).
         """
         if info.get("status") != "rejected" or info.get("rateLimitType") != "five_hour":
             return
         reset = info.get("resetsAt")
         if not isinstance(reset, (int, float)) or reset - time.time() > AUTO_RESUME_HORIZON:
+            return
+        self._wall_info = (info, generation)
+        if not asked and load_ui_settings().get("wall.autoContinue", True) is False:
+            self.hub.publish({"type": "wrapper", "subtype": "auto_resume",
+                              "state": "off", "at": reset})
             return
         fire_at = reset + secrets.SystemRandom().uniform(*AUTO_RESUME_JITTER)
         with self._resume_lock:
@@ -5544,6 +5556,18 @@ class ClaudeSession:
                           "uuid": command_uuid,
                           **({"account": account} if account else {})})
         return command_uuid
+
+    def arm_last_wall(self) -> bool:
+        """«بعد از ریست ادامه بده» on an "off" row: wait out the wall it names.
+        False when there is no such wall, or it belonged to an older process."""
+        info, generation = getattr(self, "_wall_info", None) or ({}, -1)
+        if generation != self._generation or not info:
+            return False
+        reset = info.get("resetsAt")
+        if not isinstance(reset, (int, float)) or reset < time.time() - 3600:
+            return False
+        self._arm_auto_resume(info, generation, asked=True)
+        return self._resume_armed
 
     @property
     def at_wall(self) -> bool:
@@ -7288,11 +7312,14 @@ class Handler(BaseHTTPRequestHandler):
             if session is None:
                 return
             action = body.get("action")
-            if action not in ("cancel", "now"):
+            # "arm": «بعد از ریست ادامه بده» on a wall met with the setting off.
+            if action not in ("cancel", "now", "arm"):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "action"})
                 return
             try:
-                ok = session.cancel_auto_resume() if action == "cancel" else bool(session.resume_now())
+                ok = (session.cancel_auto_resume() if action == "cancel"
+                      else session.arm_last_wall() if action == "arm"
+                      else bool(session.resume_now()))
             except RuntimeError as exc:
                 self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
                 return

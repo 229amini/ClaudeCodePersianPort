@@ -2443,6 +2443,24 @@ try:
     check("a message the person sends during the wait cancels it, and nothing else goes out",
           _phases(wall) == ["armed", "cancelled"] and len(wall.sent) == 1)
 
+    # The settings page's «ادامهٔ خودکار» off (wall.autoContinue, 2026-12-18).
+    _ui_saved = server.load_ui_settings
+    server.load_ui_settings = lambda: {"wall.autoContinue": False}
+    try:
+        wall = _walled()
+        wall._arm_auto_resume({**WALL, "resetsAt": time.time() + 0.3}, wall._generation)
+        time.sleep(0.8)
+        check("with auto-continue off a wall arms nothing and the row says so",
+              _phases(wall) == ["off"] and wall.sent == [] and not wall.at_wall)
+        check("«بعد از آزاد شدن ادامه بده» waits out that wall after all",
+              wall.arm_last_wall() is True and _phases(wall) == ["off", "armed"])
+        time.sleep(0.8)
+        check("...and goes on at its reset", _phases(wall)[-1] == "fired" and len(wall.sent) == 1)
+        fresh = _walled()
+        check("no wall seen, nothing to arm", fresh.arm_last_wall() is False)
+    finally:
+        server.load_ui_settings = _ui_saved
+
     wall = _walled()
     wall._arm_auto_resume({**WALL, "resetsAt": time.time() + 0.3}, wall._generation)
     check("«ادامه نده» answers that it cancelled something", wall.cancel_auto_resume() is True)
