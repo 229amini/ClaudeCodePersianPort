@@ -681,7 +681,10 @@ async function run() {
     await sleep(60);
     for (const t of TABS) status(t.tab, t.cwd);
     await sleep(400);     // the refreshed /api/tabs lands first, as in the bell scene
-    document.getElementById("btn-layout").click();
+    // Split view (wiki/codex-blend-redesign.md): a sidebar row dragged over the
+    // stage. A synthetic drag carries no DataTransfer, so the overlay is drawn
+    // by its class - what the eye checks is the overlay, not the drag.
+    document.getElementById("stage").classList.add("drop-beside");
     await sleep(120);
     return;
   }
@@ -701,16 +704,18 @@ async function run() {
     return;
   }
   if (SCENE === "question" || SCENE === "panes6") {
-    // The two blocking dialogs, at one pane and at six (pcg-rf8: they must read
+    // The two blocking dialogs, at one pane and at four (pcg-rf8: they must read
     // at a glance in EVERY layout, without scrolling).
     const SIX = [...TABS,
       {tab: "t5", title: "ترجمهٔ راهنما", cwd: "D:\\projects\\docs", session_id: "sess-7", busy: false},
       {tab: "t6", title: "fix flaky upload test", cwd: "D:\\projects\\api-server", session_id: "sess-8", busy: false}];
     const list = SCENE === "question" ? [TABS[0]] : SIX;
     useTabs(list, "t1");
-    if (list.length > 1) APP.setSplit(list.length);
+    // Six open, four on screen (split view's cap); two wait in the sidebar.
+    const shown = Math.min(list.length, 4);
+    if (shown > 1) APP.setSplit(shown);
     APP.applyTabs({tabs: list, active: "t1"});
-    for (let i = 1; i < list.length; i++) { APP.focusCell(i); APP.applySwitch(list[i].tab); }
+    for (let i = 1; i < shown; i++) { APP.focusCell(i); APP.applySwitch(list[i].tab); }
     APP.focusCell(0);
     await sleep(60);
     for (const t of list) { status(t.tab, t.cwd); turn(t.tab, 1); }

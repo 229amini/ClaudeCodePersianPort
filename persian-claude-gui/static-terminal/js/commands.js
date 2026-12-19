@@ -348,7 +348,7 @@ function memoryPicker(arg, cell) {
    A bad argument does NOT fall through to the CLI: `/split 3` is unmistakably
    aimed at this window, and a refusal row from the model is a worse answer than
    the one line saying which numbers exist. */
-const SPLITS = new Set([1, 2, 3, 4, 5, 6]);   // the grid fits N (§D6)
+const SPLITS = new Set([1, 2, 3, 4]);   // split view, up to 4 (wiki/codex-blend-redesign.md)
 
 /* Persian and Arabic-Indic digits both reach the box — the composer is where a
    Persian keyboard types. `choice.js` has the same trap for `e.key`. */

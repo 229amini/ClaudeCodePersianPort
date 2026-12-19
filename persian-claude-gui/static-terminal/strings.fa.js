@@ -1003,8 +1003,8 @@ window.FA = {
   // The grid that fits N.
   dividerLabel: "جداکنندهٔ قاب‌ها — بکشید، یا با پیکان جابه‌جا کنید؛ دوبار کلیک: هم‌اندازه",
   paneEqualize: "هم‌اندازه کردن قاب‌ها",
-  openInNewPane: "باز کردن در قاب تازه",
-  noRoomForPane: "جا برای قاب دیگری نیست؛ گفتگو در همین قاب باز شد و قبلی در فهرست کنار است.",
+  openInNewPane: "باز کردن کنار این گفتگو",
+  noRoomForPane: "کنار هم حداکثر چهار گفتگو جا می‌شود (یا پنجره کوچک است)؛ گفتگو در همین قاب باز شد و قبلی در فهرست است.",
 
   /* The new-session page. One action for "N at once":
      which folder, how many, shared or a worktree each, an optional task.
@@ -1028,12 +1028,8 @@ window.FA = {
   nsTask: "کار مشترک (اختیاری)",
   nsTaskPlaceholder: "اگر بنویسید، برای همهٔ گفتگوها فرستاده می‌شود",
   nsPreviewTitle: "راه‌اندازی می‌شود",
-  layoutButton: "چیدمان قاب‌ها",
-  layoutOpen: "{n} گفتگو باز است؛ هر قاب یکی را نشان می‌دهد",
-  layoutCount: "{n} قاب کنار هم",
-  layoutEqualize: "هم‌اندازه کردن قاب‌ها",
-  layoutEqualizeKey: "Alt+=",
-  layoutHint: "برای تغییر اندازه، مرز بین دو قاب را بکشید.",
+  /* Split view (wiki/codex-blend-redesign.md): a row dragged over the stage. */
+  dropBeside: "رها کنید تا کنار این گفتگو باز شود",
   nsPreviewHint: "هر گفتگو را می‌شود جدا به پوشه یا شاخهٔ خودش داد",
   nsSlotFolder: "پوشهٔ گفتگوی {n}",
   nsSlotBranch: "شاخهٔ جدا",
@@ -1070,7 +1066,7 @@ window.FA = {
      the split on its own, so most readers never press it. */
   sidebarCollapse: "جمع کردن نوار کناری",
   sidebarExpand: "باز کردن نوار کناری",
-  cmdSplitUsage: "این دستور عددی از ۱ تا ۶ می‌پذیرد",
+  cmdSplitUsage: "این دستور عددی از ۱ تا ۴ می‌پذیرد",
   cmdSplitDone: "چیدمان به {n} قاب تغییر کرد",
   /* ۴ is NOT four columns — it is a 2×2 grid, and the notice used to say
      «۴ ستون» over a layout with two of them (MA3-T4 defect 4). */
@@ -1105,7 +1101,7 @@ window.FA = {
     memory: "باز کردن فایل حافظه — شخصی یا این پروژه",
     tasks: "نشان دادن کارهای پس‌زمینه",
     focus: "فقط پیام‌ها و پاسخ‌ها؛ مراحل کار هر نوبت پشت یک سطر — Ctrl+Alt+F",
-    split: "چند گفتگو کنار هم: ۱ یا ۲ یا ۴ ستون",
+    split: "چند گفتگو کنار هم: ۱ تا ۴",
     login: "ورود به حساب Claude یا دیدن حساب فعلی",
     logout: "خروج از حساب Claude",
     bash: "اجرای یک دستور در پوشهٔ پروژه؛ با «!» هم می‌شود",

@@ -698,6 +698,16 @@ async function layoutCase(which) {
                      focused: CELLS().findIndex((r) => r.classList.contains("focused"))};
   await APP.switchTab("t3");
   out.fill = {first: fillFirst, full: APP.cells.map((c) => c.tab)};
+  /* Split view replaced the layout picker (wiki/codex-blend-redesign.md): no
+     picker, four panes at most however many are asked for, and the stage
+     carries the sentence a dragged row shows. */
+  if (APP.cells.length && document.getElementById("stage")?.dataset.drop !== undefined) {
+    APP.setSplit(6);
+    await sleep(60);
+    out.splitView = {cap: APP.cells.length,
+                     picker: !!document.getElementById("btn-layout"),
+                     drop: document.getElementById("stage").dataset.drop};
+  }
   place4();                                        // what the blocks below measure
   await sleep(200);
 %WEBONLY%
@@ -1086,6 +1096,18 @@ def check(m: dict, where: str, bad: list[str], tight: bool = False,
     if f["full"] != ["t1", "t3"]:
         say(f"opening t3 with no empty pane gave {f['full']} - want the focused "
             "pane replaced: ['t1', 't3']")
+
+    # 5c. split view (terminal edition): no layout picker, four panes at most
+    sv = m.get("splitView")
+    if sv is None and EDITION != "web":
+        say("the split-view block never ran: no cells, or #stage has no data-drop")
+    if sv is not None:
+        if sv["picker"]:
+            say("the layout picker #btn-layout is back - split view replaced it")
+        if sv["cap"] != 4:
+            say(f"/split 6 gave {sv['cap']} panes - split view holds four at most")
+        if not sv["drop"]:
+            say("#stage has no data-drop sentence for a dragged conversation")
 
     # 6. a request for a conversation nobody is watching
     if any(m["permOpen"]):

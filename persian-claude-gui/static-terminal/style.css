@@ -461,29 +461,6 @@ body.rail .layout-btn { inline-size: auto; }
 .bell-btn:focus-visible { outline: 1px solid var(--app-focus-border); outline-offset: 1px; }
 .bell-btn + .rail-toggle { margin-inline-start: 0; }
 
-/* The layout panel wears the bell panel's box; inside, the counts
-   are the new-session page's own segmented buttons. */
-.layout-panel { padding: 8px 12px 12px; }
-.layout-panel h2 { margin: 0 0 2px; font-size: var(--fs-ui); font-weight: var(--wt-title); }
-.layout-panel .layout-open { margin: 0 0 8px; color: var(--fg-muted); font-size: var(--fs-meta); }
-.layout-panel .ns-seg { margin-block-end: 8px; }
-.layout-panel .layout-equal {
-  display: block;
-  inline-size: 100%;
-  min-height: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-chip);
-  background: none;
-  color: var(--fg);
-  font: inherit;
-  text-align: start;
-}
-.layout-panel .layout-equal:hover:not(:disabled) { background: var(--app-list-hover-background); }
-.layout-panel .layout-equal:disabled { color: var(--fg-faint); cursor: not-allowed; }
-.layout-panel .layout-equal:focus-visible { outline: 1px solid var(--app-focus-border); outline-offset: 1px; }
-.layout-panel .layout-equal kbd { font: inherit; font-size: var(--fs-meta); color: var(--fg-muted); unicode-bidi: isolate; }
-.layout-panel .layout-hint { margin: 8px 0 0; color: var(--fg-faint); font-size: var(--fs-meta); }
 .bell-count {
   position: absolute;
   inset-block-start: -2px;
@@ -2288,6 +2265,24 @@ details.card.run > .card-body > .msg.agent-note { padding: 8px 12px; }
   border-radius: var(--corner-radius-medium);
 }
 .proj-sessions li.dragging { opacity: .5; }
+/* A conversation dragged over the stage opens beside the one on screen
+   (split view, wiki/codex-blend-redesign.md): the same accent edge, over the
+   whole stage, with the sentence that says what letting go does. */
+#stage.drop-beside { position: relative; }
+#stage.drop-beside::after {
+  content: attr(data-drop);
+  position: absolute;
+  inset: 8px;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  border-radius: var(--corner-radius-medium);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--fg);
+  font-size: var(--fs-ui);
+  pointer-events: none;
+}
 .proj-sessions.filed:has(> li.empty) { margin-inline: 8px; }
 /* A conversation marked unread by hand: the accent dot and the title at the
    weight of something not yet looked at. */
@@ -5741,7 +5736,7 @@ body.focus-view .log > .focus-head:not(.focus-open) > summary::after {
    description under its title grows. block-size here overlapped the two lines
    (mode menu, 2026-10-07). */
 .bar-row { box-sizing: border-box; min-height: 32px; }
-.perm-allow, .perm-deny, .layout-btn, .layout-panel .layout-equal, .bar-btn {
+.perm-allow, .perm-deny, .layout-btn, .bar-btn {
   box-sizing: border-box;
   min-height: 32px;
   block-size: 32px;

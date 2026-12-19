@@ -228,6 +228,19 @@ function besidePane(tab) {
   if (tabBridge?.addPane?.() === false) bubble("error", FA.noRoomForPane);
 }
 
+/* Split view's other doors (the row menu, a row dropped on the stage): a pane
+   of its own when there is room (4 at most), otherwise the focused pane, and the
+   reader is told - a conversation is never dropped silently. */
+function openBeside(sess, liveTab, projPath) {
+  besidePane(liveTab);
+  if (liveTab) tabBridge?.switchTo(liveTab);
+  else resumeSession(sess.session_id, projPath, sess.worktree);
+}
+
+/* The sidebar row being dragged, if any. A drop on a section heading files it
+   (DRAG_TYPE below); a drop on the stage opens it beside (initChrome). */
+let dragged = null;
+
 function paintOpenTabs() {
   if (!ui.openTabs) return;   // spec-test.html has no sidebar
   ui.openTabs.replaceChildren();
@@ -1284,18 +1297,16 @@ function sessionRow(sess, projPath, isCurrent, { showProject = false } = {}) {
 
   // The live process keeps writing its own transcript, so the current session
   // cannot be deleted; the server refuses it too.
+  btn.addEventListener("dragstart", () => {
+    dragged = { sess, liveTab, projPath };
+  });
+  btn.addEventListener("dragend", () => { dragged = null; });
+
   li.append(btn, ...kebabMenu([
     {
-      // §D6: a pane of its own when the window has room; otherwise the focused
-      // pane, and the reader is told - a conversation is never dropped silently.
       icon: SVG.plus,
       text: FA.openInNewPane,
-      run: () => {
-        const added = tabBridge?.addPane?.();
-        if (liveTab) tabBridge?.switchTo(liveTab);
-        else resumeSession(sess.session_id, projPath, sess.worktree);
-        if (added === false) bubble("error", FA.noRoomForPane);
-      },
+      run: () => openBeside(sess, liveTab, projPath),
     },
     {
       icon: SVG.eye,
@@ -2370,6 +2381,34 @@ export function initChrome() {
     // Both choices repaint from what /api/projects already answered.
     for (const key of ["sidebar.group", "sidebar.sort"]) {
       onSetting(key, () => renderProjects(lastProjects));
+    }
+
+    // Claude Desktop's split view: drag a conversation from the list onto the
+    // stage and it opens beside the one on screen. A file dragged in from
+    // Explorer carries no row, so the composer's own drop is untouched.
+    const stage = document.getElementById("stage");
+    if (stage) {
+      stage.dataset.drop = FA.dropBeside;
+      const over = (e) => {
+        if (!dragged || !e.dataTransfer?.types.includes(DRAG_TYPE)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        stage.classList.add("drop-beside");
+      };
+      stage.addEventListener("dragenter", over);
+      stage.addEventListener("dragover", over);
+      stage.addEventListener("dragleave", (e) => {
+        if (!stage.contains(e.relatedTarget)) stage.classList.remove("drop-beside");
+      });
+      stage.addEventListener("drop", (e) => {
+        stage.classList.remove("drop-beside");
+        if (!dragged || !e.dataTransfer?.types.includes(DRAG_TYPE)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const { sess, liveTab, projPath } = dragged;
+        dragged = null;
+        openBeside(sess, liveTab, projPath);
+      });
     }
 
     loadProjects();

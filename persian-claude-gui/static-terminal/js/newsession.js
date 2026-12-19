@@ -23,7 +23,8 @@ import { api, remote } from "./api.js";
 import { pickServerFolder } from "./folders.js";
 import { pathEl } from "./bidi.js";
 
-const MAX_PANES = 6;          // = server.py MAX_TABS
+const MAX_TABS = 6;           // = server.py MAX_TABS: conversations open at once
+const MAX_PANES = 4;          // = app.js MAX_PANES: side by side (split view, wiki/codex-blend-redesign.md)
 
 /* Our presets, not BridgeMind's. «جفت» is the one with an idea in it: a
    builder and a reviewer in the SAME folder (the reviewer has to see the
@@ -282,7 +283,7 @@ function roles() {
 
 /* Why a count cannot be picked, or "" when it can. */
 function countBlock(n) {
-  if (n > MAX_PANES - openNow) return FA.nsTooMany;
+  if (n > MAX_TABS - openNow) return FA.nsTooMany;
   if (!bridge.fits(n)) return FA.nsNoRoom;
   return "";
 }

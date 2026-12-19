@@ -128,7 +128,7 @@ function homeBox(pane) {
 /* The sidebar's icon buttons become nav rows with their words (desktop.css
    .d-nav-label); the classic look keeps them icon-only. */
 function navLabels() {
-  for (const [id, text] of [["btn-layout", FA.layoutButton], ["btn-sideview", FA.sidebarView]]) {
+  for (const [id, text] of [["btn-sideview", FA.sidebarView]]) {
     const btn = document.getElementById(id);
     if (!btn || btn.querySelector(".d-nav-label")) continue;
     const span = document.createElement("span");

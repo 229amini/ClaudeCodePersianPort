@@ -161,7 +161,7 @@ const cellCount = () => document.querySelectorAll("#grid .cell").length;
   const { applyTabs } = await import("/static/js/app.js");
   applyTabs({ tabs: openTabs, active: "" });
   await open();
-  out.limitDisabled = [1, 2, 3, 4, 5, 6].filter((n) => count(n).disabled).join();
+  out.limitDisabled = [1, 2, 3, 4].filter((n) => count(n).disabled).join();
   out.limitTitle = count(3).title;
   out.faTooMany = FA.nsTooMany;
   esc(); await sleep(30);
@@ -170,7 +170,7 @@ const cellCount = () => document.querySelectorAll("#grid .cell").length;
   // ...and a window too small for two panes says so, not "too many".
   stage.style.cssText = "width: 380px; height: 400px; flex: none";
   await open();
-  out.roomDisabled = [1, 2, 3, 4, 5, 6].filter((n) => count(n).disabled).join();
+  out.roomDisabled = [1, 2, 3, 4].filter((n) => count(n).disabled).join();
   out.roomTitle = count(2).title;
   out.faNoRoom = FA.nsNoRoom;
   esc(); await sleep(30);
@@ -212,7 +212,7 @@ const cellCount = () => document.querySelectorAll("#grid .cell").length;
 
   // 7. «جفت»: shared folder, the reviewer's posture before its message.
   await open();
-  out.pairCountAfter = [1, 2, 3, 4, 5, 6].filter((n) => count(n).disabled).join();
+  out.pairCountAfter = [1, 2, 3, 4].filter((n) => count(n).disabled).join();
   esc(); await sleep(30);
   openTabs = [];
   applyTabs({ tabs: [], active: "" });
@@ -316,11 +316,11 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
           f"{m.get('groupNoGit')} / «{m.get('noGitNote')}»")
     check("Esc closes the page and gives the grid back", m.get("escClosed"))
     check("Alt+N opens it from the prompt", m.get("altN"))
-    check("with four open, counts over six are disabled with the limit as reason",
-          m.get("limitDisabled") == "3,4,5,6" and m.get("limitTitle") == m.get("faTooMany"),
+    check("with four open, counts past the six-conversation limit are disabled with the limit as reason",
+          m.get("limitDisabled") == "3,4" and m.get("limitTitle") == m.get("faTooMany"),
           f"disabled {m.get('limitDisabled')} / «{m.get('limitTitle')}»")
     check("a window with no room for two panes disables 2+ with the room as reason",
-          m.get("roomDisabled") == "2,3,4,5,6" and m.get("roomTitle") == m.get("faNoRoom"),
+          m.get("roomDisabled") == "2,3,4" and m.get("roomTitle") == m.get("faNoRoom"),
           f"disabled {m.get('roomDisabled')} / «{m.get('roomTitle')}»")
     check("a 409 on the third open closes the two it opened and sends nothing",
           m.get("rbOpens") == 3 and m.get("rbClosed") == "tab-1,tab-2"
@@ -343,7 +343,7 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
           f"{m.get('grMsgTabs')} vs {m.get('grOpenTabs')} / «{m.get('grMsgText')}» / "
           f"posture {m.get('grPosture')}")
     check("the four it opened count against the limit at once",
-          m.get("pairCountAfter") == "3,4,5,6", str(m.get("pairCountAfter")))
+          m.get("pairCountAfter") == "3,4", str(m.get("pairCountAfter")))
     check("«جفت» opens both in the same folder, no worktree", m.get("prShared"))
     check("the reviewer is put in plan posture BEFORE its first message",
           m.get("prSeq") == "/api/posture:plan,/api/message:", str(m.get("prSeq")))
