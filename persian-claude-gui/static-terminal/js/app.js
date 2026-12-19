@@ -83,6 +83,7 @@ import { initLogin } from "./login.js";
 import { initSideFoot } from "./servers.js";
 import { initHosts } from "./hosts.js";
 import { lockGate, initLockEntry } from "./lock.js";
+import { initAccountRow } from "./account.js";
 
 const FA = window.STRINGS;
 
@@ -1511,6 +1512,7 @@ initFocus();   // pcg-ahh.5: Focus view, the window's own preference   // §D13:
 initLogin();   // nobody signed in: the sign-in sheet before the first message
 initSideFoot();   // «حساب‌ها» and «سرورها» in the sidebar foot
 initLockEntry();  // «قفل» in the sidebar foot (lock.js); the tab strip came up before the gate
+initAccountRow(); // the foot's one row; the entries above sit in its menu (account.js)
 
 /* --- transport ------------------------------------------------------------ */
 

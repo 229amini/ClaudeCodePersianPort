@@ -101,8 +101,37 @@
   </div>
 
   <div class="side-foot">
-    <!-- The machine's Claude accounts (login.js) and its Linux servers
-         (servers.js): hidden until servers.js knows they apply here. -->
+    <!-- The app zoom level, only in prefs.js's CSS zoom mode and only when it
+         is not 100%. -->
+    <div id="side-zoom" class="side-zoom" hidden></div>
+    <!-- THE ACCOUNT ROW (Claude Desktop / Codex, wiki/codex-blend-redesign.md
+         phase 2): the one thing the foot shows. It opens #side-menu, which
+         holds the entries that used to stand here in a column - their ids,
+         labels and listeners are unchanged (login.js, servers.js, lock.js,
+         app.js), only their place is. js/account.js draws the row. -->
+    <button type="button" id="side-account" class="side-account"
+            aria-haspopup="menu" aria-expanded="false" aria-controls="side-menu">
+      <span class="acct-avatar" aria-hidden="true"></span>
+      <span class="acct-text">
+        <span class="acct-name"></span>
+        <span class="acct-plan"></span>
+      </span>
+      <svg class="acct-chev" viewBox="0 0 24 24" width="16" height="16" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round"
+           stroke-linejoin="round" aria-hidden="true">
+        <path d="M8 10l4-4 4 4M8 14l4 4 4-4"/>
+      </svg>
+    </button>
+    <div id="side-menu" class="side-menu" popover="auto" role="menu">
+    <button id="btn-settings" class="side-item" type="button">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 7h10M18 7h2M4 17h4M12 17h8"/>
+        <circle cx="16" cy="7" r="2"/>
+        <circle cx="10" cy="17" r="2"/>
+      </svg>
+      <span id="btn-settings-label"></span>
+    </button>
     <button id="btn-accounts" class="side-item" type="button" hidden>
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
            stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -128,15 +157,6 @@
       </svg>
       <span id="btn-lock-label"></span>
     </button>
-    <button id="btn-settings" class="side-item" type="button">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M4 7h10M18 7h2M4 17h4M12 17h8"/>
-        <circle cx="16" cy="7" r="2"/>
-        <circle cx="10" cy="17" r="2"/>
-      </svg>
-      <span id="btn-settings-label"></span>
-    </button>
     <a id="btn-help" class="side-item" href="/static/help.html" target="_blank" rel="noopener">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
            stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -146,13 +166,11 @@
       </svg>
       <span id="btn-help-label"></span>
     </a>
-    <!-- The app zoom level, only in prefs.js's CSS zoom mode and only when it
-         is not 100%. -->
-    <div id="side-zoom" class="side-zoom" hidden></div>
     <!-- Which build is running. server.py substitutes {{VERSION}} into every
          .html it serves, so this and the window title cannot disagree with the
          code that is actually answering. LTR by markup (spec rule 2). -->
     <div class="side-ver"><bdi dir="ltr">v{{VERSION}}</bdi></div>
+    </div>
   </div>
 </aside>
 

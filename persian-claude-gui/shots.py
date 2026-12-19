@@ -59,7 +59,7 @@ SCENES = ("home", "conversation", "panes3", "panes4", "permission", "question", 
           "bar-model", "bar-slash", "bar-mode", "bar-usage", "bar-plus", "marks", "tasks", "lw0", "undo",
           "search", "bar-style", "bar-switch", "audit", "ctx", "idle", "beforeafter", "accounts", "wall",
           "servers", "servers-add", "search-text", "activity",
-          "sidepanel", "settings", "shortcuts", "quickopen", "sessmenu")
+          "sidepanel", "settings", "shortcuts", "quickopen", "sessmenu", "acctmenu")
 
 FALLBACK_STYLE_LABELS = [
     {"id": "frugal-concise", "title": "کار روزمره",
@@ -612,6 +612,15 @@ async function run() {
     document.dispatchEvent(new KeyboardEvent("keydown",
       {ctrlKey: true, code: "KeyK", key: "k", bubbles: true}));
     await sleep(200);
+    return;
+  }
+  if (SCENE === "acctmenu") {
+    // The foot's account row and the menu it opens (codex-blend phase 2).
+    useTabs([TABS[0]], "t1");
+    APP.applyTabs({tabs: [TABS[0]], active: "t1"});
+    await sleep(500);
+    document.getElementById("side-account")?.click();
+    await sleep(300);
     return;
   }
   if (SCENE === "sessmenu") {

@@ -759,6 +759,10 @@ window.FA = {
   // Linux servers over SSH (servers.js, servers.py, wiki/linux-ssh.md).
   sideAccounts: "حساب‌ها",
   sideServers: "سرورها",
+  /* The foot's account row (js/account.js): its name when nobody is known,
+     and the plan under the email, {p} = the plan's own name, LTR. */
+  accountMenu: "حساب و تنظیمات",
+  accountPlan: "اشتراک {p}",
   srvTitle: "سرورها",
   srvIntro: "کلاد روی یک سرور لینوکسی کار می‌کند و این رایانه از راه SSH به آن وصل می‌شود. اگر اتصال قطع شود، کار روی سرور ادامه پیدا می‌کند.",
   srvEmpty: "هنوز سروری اضافه نکرده‌اید.",

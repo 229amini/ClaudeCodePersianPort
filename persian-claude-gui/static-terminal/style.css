@@ -1024,6 +1024,61 @@ body.rail .layout-btn { inline-size: auto; }
   opacity: .75;
 }
 
+/* The foot's one row (js/account.js, wiki/codex-blend-redesign.md phase 2):
+   an initial in a circle, the email over the plan, and a chevron that says a
+   menu opens. Everything that used to stand here is in that menu. */
+.side-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-height: 48px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.side-account:hover, .side-account[aria-expanded="true"] { background: var(--surface); }
+.side-account:focus-visible { outline: 1px solid var(--app-focus-border); outline-offset: 1px; }
+.acct-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  /* The window's own ground on the accent: white measured 3.1:1 at 12px. */
+  color: var(--bg);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+.acct-avatar[hidden] { display: none; }
+.acct-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.acct-name, .acct-plan { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-name { font-size: var(--fs-ui); }
+.acct-plan { color: var(--fg-muted); font-size: var(--fs-meta); }
+.acct-plan[hidden] { display: none; }
+.acct-chev { flex: none; color: var(--fg-muted); }
+/* The menu wears the kebab menu's box; its entries keep their own rows. */
+.side-menu {
+  position: fixed;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--corner-radius-medium);
+  background: var(--app-menu-background);
+  box-shadow: var(--shadow-float);
+  overflow: visible;
+}
+.side-menu .side-ver { padding: 4px 8px; }
+body.rail .acct-text, body.rail .acct-chev { display: none; }
+body.rail .side-account { justify-content: center; padding: 0; }
+
 /* --- the rail --------------------------------------
 
    The sidebar's second width. `body.rail` is written by js/app.js and follows
