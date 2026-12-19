@@ -540,6 +540,45 @@ body.rail .layout-btn { inline-size: auto; }
 .bell-title { grid-area: t; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bell-what { grid-area: k; font-size: var(--fs-meta); color: var(--fg-muted); }
 .bell-when { grid-area: w; font-size: var(--fs-meta); color: var(--fg-faint); }
+/* The Activity panel's state half (notices.js paintNow): the filter row, two
+   quiet sub-headings, live rows in the notice rows' grid, and the Alt+J line. */
+.act-filter { margin: 4px 8px 8px; grid-auto-columns: auto; }
+/* A count beside its word, never under it: the cells size to their text. */
+.act-filter .ns-opt { white-space: nowrap; }
+.act-sub {
+  margin: 8px 8px 4px;
+  color: var(--fg-muted);
+  font-size: var(--fs-meta);
+  font-weight: var(--wt-body);
+}
+.act-sub[hidden] { display: none; }
+.act-list { list-style: none; margin: 0; padding: 0; }
+.act-row {
+  inline-size: 100%;
+  display: grid;
+  grid-template-columns: 1em minmax(0, 1fr) auto;
+  grid-template-areas: "g t k";
+  align-items: baseline;
+  column-gap: 8px;
+  min-height: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  color: var(--app-primary-foreground);
+  font: inherit;
+  text-align: start;
+}
+.act-row:hover, .act-row:focus-visible { background: var(--app-list-hover-background); outline: none; }
+.act-row[data-status="waiting"] .bell-glyph { color: var(--st-wait); }
+.act-row[data-status="running"] .bell-glyph { color: var(--app-status-busy); }
+.act-row[data-status="error"] .bell-glyph { color: var(--st-err); }
+.act-hint {
+  margin: 8px 8px 4px;
+  color: var(--fg-muted);
+  font-size: var(--fs-meta);
+}
+.act-hint kbd { font: inherit; unicode-bidi: isolate; }
 
 /* The pane a notice jumped to says "here" once: a 2px ring that fades out.
    Reduced motion keeps the ring for the same 700ms and drops the fade. */

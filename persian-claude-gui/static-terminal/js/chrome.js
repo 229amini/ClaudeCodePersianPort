@@ -906,6 +906,13 @@ function viewMenuItems() {
 /* Alt+J: the next open conversation that is waiting on a person - the one
    question a window with six conversations must answer in one key. Cycles, so
    pressing it again moves on to the next one waiting. */
+/* Every open conversation's state, in the sidebar's order, for the Activity
+   panel (notices.js): the same four words the rows wear, from the same
+   tabStatus() - no second bookkeeping. */
+export function openTabStates() {
+  return openTabs.map((t) => ({ tab: t.tab, status: tabStatus(t.tab) }));
+}
+
 export function nextWaiting() {
   const waiting = openTabs.filter((t) => tabStatus(t.tab) === "waiting").map((t) => t.tab);
   if (!waiting.length) return false;

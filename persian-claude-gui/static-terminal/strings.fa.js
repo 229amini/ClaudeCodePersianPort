@@ -1054,8 +1054,22 @@ window.FA = {
 
   /* The notification centre: what happened in a
      conversation you were not looking at. */
-  bellTitle: "اعلان‌ها",
-  bellUnread: "اعلان‌ها — {n} خوانده‌نشده",
+  bellTitle: "فعالیت",
+  bellUnread: "فعالیت — {n} خوانده‌نشده",
+  /* The Activity panel (Codex's Activity view, wiki/codex-blend-redesign.md):
+     what every open conversation is doing NOW, filterable by state, above the
+     notices. The filter names the state from the person's side. */
+  activityNow: "همین حالا",
+  activityHistory: "اعلان‌ها",
+  activityQuiet: "هیچ گفتگویی کار یا انتظاری ندارد",
+  activityFilter: {
+    all: "همه",
+    waiting: "منتظر شما",
+    running: "در حال کار",
+    error: "خطا",
+  },
+  activityNext: "گفتگوی منتظر بعدی",
+  activityNextKey: "Alt+J",
   noticesAllRead: "همه خوانده شد",
   noticesEmpty: "اعلانی نیست",
   noticeKind: {

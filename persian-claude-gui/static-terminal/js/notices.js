@@ -15,12 +15,21 @@
    app.js is the entry module and nothing may import it.
    ========================================================================= */
 
-import { relWhen } from "./chrome.js";
+import { relWhen, openTabStates } from "./chrome.js";
 import { cssPx } from "./prefs.js";
 
 const FA = window.STRINGS;
 const CAP = 50;
 const GLYPH = { needs: "◉", failed: "⊘", done: "●" };
+// The Activity panel's filter (Codex): a notice kind belongs to a state.
+const STATE_GLYPH = { waiting: "◉", running: "●", error: "⊘" };
+const KIND_STATE = { needs: "waiting", failed: "error", done: "" };
+const FILTERS = ["all", "waiting", "running", "error"];
+let filter = "all";
+let seg = null;
+let nowList = null;
+let nowTitle = null;
+let histTitle = null;
 
 let bridge = null;
 let bell = null;
@@ -57,9 +66,38 @@ export function initNotices(b) {
     paint();
   });
   head.append(title, allRead);
+  // One row of state filters, Codex's Activity view: which conversations
+  // are waiting on you, working, or failed.
+  seg = document.createElement("div");
+  seg.className = "ns-seg act-filter";
+  seg.setAttribute("role", "group");
+  for (const key of FILTERS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ns-opt";
+    b.dataset.key = key;
+    b.addEventListener("click", () => { filter = key; paint(); });
+    seg.append(b);
+  }
+  nowTitle = document.createElement("h3");
+  nowTitle.className = "act-sub";
+  nowTitle.textContent = FA.activityNow;
+  nowList = document.createElement("ul");
+  nowList.className = "act-list";
+  histTitle = document.createElement("h3");
+  histTitle.className = "act-sub";
+  histTitle.textContent = FA.activityHistory;
   list = document.createElement("ul");
   list.className = "bell-list";
-  panel.append(head, list);
+  // The key that does this from anywhere, said where the waiting rows are.
+  const hint = document.createElement("p");
+  hint.className = "act-hint";
+  const kbd = document.createElement("kbd");
+  kbd.dir = "ltr";
+  kbd.textContent = FA.activityNextKey;
+  // The words first, the chord at the end of the line (as «بستن (Esc)»).
+  hint.append(FA.activityNext + " ", kbd);
+  panel.append(head, seg, nowTitle, nowList, histTitle, list, hint);
   document.body.append(panel);
 
   bell.setAttribute("aria-controls", panel.id);
@@ -137,7 +175,11 @@ function paint() {
   bell.title = unread.length
     ? FA.bellUnread.replace("{n}", unread.length.toLocaleString("fa-IR")) : FA.bellTitle;
   if (!list) return;
+  paintNow();
   list.replaceChildren();
+  const shown = filter === "all" ? notices : notices.filter((n) => KIND_STATE[n.kind] === filter);
+  histTitle.hidden = !shown.length && filter !== "all";
+  if (!shown.length && filter !== "all") return;
   if (!notices.length) {
     const empty = document.createElement("li");
     empty.className = "bell-empty";
@@ -145,7 +187,7 @@ function paint() {
     list.append(empty);
     return;
   }
-  for (const n of notices) {
+  for (const n of shown) {
     const li = document.createElement("li");
     const row = document.createElement("button");
     row.type = "button";
@@ -182,3 +224,52 @@ function paint() {
     list.append(li);
   }
 }
+
+/* What every open conversation is doing NOW (chrome.js tabStatus, the same
+   words its sidebar row wears), filtered; «آماده» ones are not activity.
+   The filter buttons carry their counts, so an empty filter says so before
+   it is pressed. */
+function paintNow() {
+  const live = openTabStates().filter((t) => t.status !== "idle");
+  for (const b of seg.children) {
+    const key = b.dataset.key;
+    const n = key === "all" ? live.length : live.filter((t) => t.status === key).length;
+    b.textContent = FA.activityFilter[key] + (n ? " " + n.toLocaleString("fa-IR") : "");
+    b.setAttribute("aria-pressed", String(key === filter));
+  }
+  const rows = filter === "all" ? live : live.filter((t) => t.status === filter);
+  nowList.replaceChildren();
+  if (!rows.length) {
+    const empty = document.createElement("li");
+    empty.className = "bell-empty";
+    empty.textContent = FA.activityQuiet;
+    nowList.append(empty);
+    return;
+  }
+  for (const t of rows) {
+    const li = document.createElement("li");
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "act-row";
+    row.dataset.status = t.status;
+    const glyph = document.createElement("span");
+    glyph.className = "bell-glyph";
+    glyph.textContent = STATE_GLYPH[t.status] ?? "●";
+    glyph.setAttribute("aria-hidden", "true");
+    const title = document.createElement("bdi");
+    title.className = "bell-title";
+    title.setAttribute("dir", "auto");
+    title.textContent = bridge.title(t.tab) || "";
+    const what = document.createElement("span");
+    what.className = "bell-what";
+    what.textContent = FA.tabStatus[t.status] ?? "";
+    row.append(glyph, title, what);
+    row.addEventListener("click", () => {
+      panel.hidePopover();
+      bridge.jump(t.tab);
+    });
+    li.append(row);
+    nowList.append(li);
+  }
+}
+
