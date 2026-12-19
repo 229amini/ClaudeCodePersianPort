@@ -69,7 +69,7 @@ export function initNotices(b) {
   // One row of state filters, Codex's Activity view: which conversations
   // are waiting on you, working, or failed.
   seg = document.createElement("div");
-  seg.className = "ns-seg act-filter";
+  seg.className = "ns-seg ntc-filter";
   seg.setAttribute("role", "group");
   for (const key of FILTERS) {
     const b = document.createElement("button");
@@ -80,18 +80,18 @@ export function initNotices(b) {
     seg.append(b);
   }
   nowTitle = document.createElement("h3");
-  nowTitle.className = "act-sub";
+  nowTitle.className = "ntc-sub";
   nowTitle.textContent = FA.activityNow;
   nowList = document.createElement("ul");
-  nowList.className = "act-list";
+  nowList.className = "ntc-list";
   histTitle = document.createElement("h3");
-  histTitle.className = "act-sub";
+  histTitle.className = "ntc-sub";
   histTitle.textContent = FA.activityHistory;
   list = document.createElement("ul");
   list.className = "bell-list";
   // The key that does this from anywhere, said where the waiting rows are.
   const hint = document.createElement("p");
-  hint.className = "act-hint";
+  hint.className = "ntc-hint";
   const kbd = document.createElement("kbd");
   kbd.dir = "ltr";
   kbd.textContent = FA.activityNextKey;
@@ -250,7 +250,7 @@ function paintNow() {
     const li = document.createElement("li");
     const row = document.createElement("button");
     row.type = "button";
-    row.className = "act-row";
+    row.className = "ntc-row";
     row.dataset.status = t.status;
     const glyph = document.createElement("span");
     glyph.className = "bell-glyph";

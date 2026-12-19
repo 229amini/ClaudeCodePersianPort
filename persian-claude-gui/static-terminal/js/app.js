@@ -53,7 +53,7 @@ import {
 } from "./render.js";
 import {
   initChrome, initCellChrome, setTabBridge, setOpenTabs, setCurrentSession,
-  setChrome, refreshProjects, backfillTab, refreshWhen, kebabMenu, tabTitle,
+  setChrome, refreshProjects, backfillTab, refreshWhen, kebabMenu, titleMenuItems, tabTitle,
   copySessionId, nextWaiting, openTabAt, openSession,
 } from "./chrome.js";
 import { runWindowCommand } from "./commands.js";
@@ -233,6 +233,21 @@ function initPaneHeader(cell) {
   // The menu names live values (model, cost), so it is rebuilt on every open.
   const [, menu] = kebabMenu(() => paneMenuItems(cell), menuBtn);
   cell.root.append(menu);               // a popover: its parent only owns its lifetime
+  // The title opens the conversation's own menu (Desktop's title ⌄): rename,
+  // pin, unread, copy id (chrome.js titleMenuItems).
+  const title = q("topbar-title");
+  if (title) {
+    title.setAttribute("role", "button");
+    title.tabIndex = 0;
+    title.title = FA.titleMenu;
+    const [, tmenu] = kebabMenu(() => titleMenuItems(cell), title);
+    cell.root.append(tmenu);
+    title.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      title.click();
+    });
+  }
   q("pane-zoom").addEventListener("click", () => toggleZoom(cell));
   q("pane-vzoom").addEventListener("click", () => toggleZoom(cell, "v"));
   q("pane-close").addEventListener("click", (e) => closePane(cell, e.currentTarget));

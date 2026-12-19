@@ -542,18 +542,23 @@ body.rail .layout-btn { inline-size: auto; }
 .bell-when { grid-area: w; font-size: var(--fs-meta); color: var(--fg-faint); }
 /* The Activity panel's state half (notices.js paintNow): the filter row, two
    quiet sub-headings, live rows in the notice rows' grid, and the Alt+J line. */
-.act-filter { margin: 4px 8px 8px; grid-auto-columns: auto; }
+/* A pane title opens the conversation's menu (Desktop's title ⌄). */
+.topbar-title[role="button"] { cursor: pointer; border-radius: var(--r-chip); }
+.topbar-title[role="button"]:hover { background: var(--app-list-hover-background); }
+.topbar-title[role="button"]:focus-visible { outline: 1px solid var(--app-focus-border); outline-offset: 1px; }
+.title-rename { min-inline-size: 0; inline-size: min(320px, 50%); }
+.ntc-filter { margin: 4px 8px 8px; grid-auto-columns: auto; }
 /* A count beside its word, never under it: the cells size to their text. */
-.act-filter .ns-opt { white-space: nowrap; }
-.act-sub {
+.ntc-filter .ns-opt { white-space: nowrap; }
+.ntc-sub {
   margin: 8px 8px 4px;
   color: var(--fg-muted);
   font-size: var(--fs-meta);
   font-weight: var(--wt-body);
 }
-.act-sub[hidden] { display: none; }
-.act-list { list-style: none; margin: 0; padding: 0; }
-.act-row {
+.ntc-sub[hidden] { display: none; }
+.ntc-list { list-style: none; margin: 0; padding: 0; }
+.ntc-row {
   inline-size: 100%;
   display: grid;
   grid-template-columns: 1em minmax(0, 1fr) auto;
@@ -569,16 +574,16 @@ body.rail .layout-btn { inline-size: auto; }
   font: inherit;
   text-align: start;
 }
-.act-row:hover, .act-row:focus-visible { background: var(--app-list-hover-background); outline: none; }
-.act-row[data-status="waiting"] .bell-glyph { color: var(--st-wait); }
-.act-row[data-status="running"] .bell-glyph { color: var(--app-status-busy); }
-.act-row[data-status="error"] .bell-glyph { color: var(--st-err); }
-.act-hint {
+.ntc-row:hover, .ntc-row:focus-visible { background: var(--app-list-hover-background); outline: none; }
+.ntc-row[data-status="waiting"] .bell-glyph { color: var(--st-wait); }
+.ntc-row[data-status="running"] .bell-glyph { color: var(--app-status-busy); }
+.ntc-row[data-status="error"] .bell-glyph { color: var(--st-err); }
+.ntc-hint {
   margin: 8px 8px 4px;
   color: var(--fg-muted);
   font-size: var(--fs-meta);
 }
-.act-hint kbd { font: inherit; unicode-bidi: isolate; }
+.ntc-hint kbd { font: inherit; unicode-bidi: isolate; }
 
 /* The pane a notice jumped to says "here" once: a 2px ring that fades out.
    Reduced motion keeps the ring for the same 700ms and drops the fade. */
@@ -2527,6 +2532,45 @@ details.card.run > .card-body > .msg.agent-note { padding: 8px 12px; }
 #stage.settings-open > #new-session { display: none; }
 #settings-page[hidden] { display: none; }
 .set-top { display: flex; align-items: center; gap: 8px; }
+/* Categories at the start side, one category's controls beside them (Claude
+   Desktop's and Codex's Settings, wiki/codex-blend-redesign.md phase 3). */
+.set-card { inline-size: min(840px, 100%); }
+.set-body {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.set-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; }
+.set-cat {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.set-cat:hover { background: var(--app-list-hover-background); color: var(--fg); }
+.set-cat[aria-current="true"] { background: var(--app-list-hover-background); color: var(--fg); font-weight: 600; }
+.set-cat:focus-visible { outline: 1px solid var(--app-focus-border); outline-offset: 1px; }
+.set-content { min-inline-size: 0; }
+.set-pane { display: flex; flex-direction: column; gap: 16px; }
+.set-pane[hidden] { display: none; }
+.set-pane > .set-head:first-child,
+.set-pane > .set-shortcuts:first-child > .set-head:first-child {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+.set-pane [data-entry][hidden] { display: none; }
+.set-open { align-self: start; }
+@media (max-width: 760px) {
+  .set-body { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .set-nav { position: static; flex-direction: row; flex-wrap: wrap; }
+}
 .set-top .ch-back { margin-inline-start: auto; }
 .set-head {
   margin: 8px 0 0;

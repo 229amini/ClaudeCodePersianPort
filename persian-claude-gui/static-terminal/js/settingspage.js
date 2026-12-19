@@ -40,7 +40,7 @@ function shortcutGroups() {
       ["Ctrl+= / Ctrl+- / Ctrl+0", K.zoom],
     ]],
     [K.panes, [
-      ["Alt+1 … Alt+6", K.focusN],
+      ["Alt+1 … Alt+4", K.focusN],
       ["Alt+← → ↑ ↓", K.nearest],
       ["Alt+] / Alt+[", K.nextPane],
       ["Alt+Enter", K.zoomPane],
@@ -108,14 +108,20 @@ export function openSettings(at = "") {
   if (!settingsOpen()) returnFocus = document.activeElement;
   root.hidden = false;
   document.getElementById("stage")?.classList.add("settings-open");
+  // The access rows follow their sidebar entries' `hidden` (no lock on a
+  // remote server, no servers on one) as it is NOW.
+  for (const row of root.querySelectorAll("[data-entry]")) {
+    row.hidden = !!document.getElementById(row.dataset.entry)?.hidden;
+  }
   if (at === "shortcuts") {
+    showCat("keys");
     searchField.value = "";
     paintShortcuts();
-    shortcutsBox.scrollIntoView({ block: "start" });
     searchField.focus();
   } else {
+    if (CATS.includes(at)) showCat(at);
     root.scrollTop = 0;
-    root.querySelector("button, input")?.focus();
+    nav.querySelector('[aria-current="true"]')?.focus();
   }
 }
 
@@ -218,6 +224,38 @@ function paintShortcuts() {
   }
 }
 
+/* The page's categories (Claude Desktop's and Codex's Settings: one list of
+   categories at the start side, one category's controls beside it). `cat` is
+   the one on screen; a reopen comes back to it. */
+const CATS = ["general", "look", "notify", "keys", "access"];
+let cat = "general";
+let nav = null;
+const panes = new Map();
+
+function showCat(key) {
+  cat = CATS.includes(key) ? key : "general";
+  for (const [k, pane] of panes) pane.hidden = k !== cat;
+  for (const b of nav.children) b.setAttribute("aria-current", String(b.dataset.cat === cat));
+}
+
+/* «حساب و دسترسی»: the accounts, servers and lock sheets are their own
+   modules' (login.js, servers.js, lock.js). A row here presses the account
+   menu's entry for it, so it opens exactly what that entry opens, and it is
+   drawn only while that entry would be (its `hidden` is the module's rule). */
+function sheetRow(entryId, text, hint) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "ch-back set-open";
+  btn.textContent = text;
+  btn.addEventListener("click", () => {
+    closeSettings();
+    document.getElementById(entryId)?.click();
+  });
+  const row = field(text, btn, hint);
+  row.dataset.entry = entryId;
+  return row;
+}
+
 export function initSettingsPage() {
   root = document.getElementById("settings-page");
   if (!root) return;
@@ -236,33 +274,70 @@ export function initSettingsPage() {
   top.append(title, close);
   card.append(top);
 
-  card.append(heading(FA.setView));
-  card.append(field(FA.setViewMode, seg("view.mode", [
+  const body = document.createElement("div");
+  body.className = "set-body";
+  nav = document.createElement("nav");
+  nav.className = "set-nav";
+  nav.setAttribute("aria-label", FA.settingsTitle);
+  const content = document.createElement("div");
+  content.className = "set-content";
+  for (const key of CATS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "set-cat";
+    b.dataset.cat = key;
+    b.textContent = FA.setCats[key];
+    b.addEventListener("click", () => showCat(key));
+    nav.append(b);
+    const pane = document.createElement("section");
+    pane.className = "set-pane";
+    pane.dataset.cat = key;
+    pane.setAttribute("aria-label", FA.setCats[key]);
+    panes.set(key, pane);
+    content.append(pane);
+  }
+  // Up/Down walk the categories and show each, the way a list of tabs does.
+  nav.addEventListener("keydown", (e) => {
+    const list = [...nav.children];
+    const at = list.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1 }[e.key];
+    if (to === undefined || at < 0) return;
+    e.preventDefault();
+    const next = list[(to + list.length) % list.length];
+    next.focus();
+    showCat(next.dataset.cat);
+  });
+  body.append(nav, content);
+  card.append(body);
+  const P = (key) => panes.get(key);
+
+  P("look").append(heading(FA.setView));
+  P("look").append(field(FA.setViewMode, seg("view.mode", [
     ["normal", FA.viewModes.normal], ["focus", FA.viewModes.focus],
     ["thinking", FA.viewModes.thinking], ["verbose", FA.viewModes.verbose],
   ]), FA.setViewModeHint));
-  card.append(field(FA.setLook, seg("view.look", [
+  P("look").append(field(FA.setLook, seg("view.look", [
     ["desktop", FA.looks.desktop], ["classic", FA.looks.classic],
   ]), FA.setLookHint));
-  card.append(field(FA.setWidth, seg("view.width", [
+  P("look").append(field(FA.setWidth, seg("view.width", [
     ["narrow", FA.widths.narrow], ["medium", FA.widths.medium],
     ["wide", FA.widths.wide], ["full", FA.widths.full],
   ])));
 
-  card.append(heading(FA.setSidebar));
-  card.append(field(FA.groupByTitle, seg("sidebar.group", [
+  P("general").append(heading(FA.setSidebar));
+  P("general").append(field(FA.groupByTitle, seg("sidebar.group", [
     ["folder", FA.groupByFolder], ["none", FA.groupByNone],
   ])));
-  card.append(field(FA.sortByTitle, seg("sidebar.sort", [
+  P("general").append(field(FA.sortByTitle, seg("sidebar.sort", [
     ["recent", FA.sortRecent], ["name", FA.sortName],
   ])));
 
-  card.append(heading(FA.setKeyboard));
-  card.append(field(FA.setEnter, seg("keys.enterNewline", [
+  P("general").append(heading(FA.setKeyboard));
+  P("general").append(field(FA.setEnter, seg("keys.enterNewline", [
     [false, FA.enterSends], [true, FA.enterNewline],
   ]), FA.setEnterHint));
 
-  card.append(heading(FA.setNotify));
+  P("notify").append(heading(FA.setNotify));
   const notify = document.createElement("div");
   notify.className = "set-switches";
   notify.append(
@@ -271,14 +346,21 @@ export function initSettingsPage() {
     toggle("notify.failed", FA.notifyFailed),
     toggle("notify.flash", FA.notifyFlash),
   );
-  card.append(field(FA.setNotifyWhat, notify));
+  P("notify").append(field(FA.setNotifyWhat, notify));
 
-  card.append(heading(FA.setStop));
-  card.append(field(FA.setStopWhat, toggle("stop.background", FA.stopBackground)));
+  P("general").append(heading(FA.setStop));
+  P("general").append(field(FA.setStopWhat, toggle("stop.background", FA.stopBackground)));
 
   // Claude Desktop's «Auto-continue when limits reset» (server.py wall.autoContinue).
-  card.append(heading(FA.setWall));
-  card.append(field(FA.setWallWhat, toggle("wall.autoContinue", FA.wallAutoContinue)));
+  P("general").append(heading(FA.setWall));
+  P("general").append(field(FA.setWallWhat, toggle("wall.autoContinue", FA.wallAutoContinue)));
+
+  P("access").append(heading(FA.setCats.access));
+  P("access").append(
+    sheetRow("btn-accounts", FA.setOpenAccounts, FA.setOpenAccountsHint),
+    sheetRow("btn-servers", FA.setOpenServers, FA.setOpenServersHint),
+    sheetRow("btn-lock", FA.setOpenLock, FA.setOpenLockHint),
+  );
 
   shortcutsBox = document.createElement("section");
   shortcutsBox.className = "set-shortcuts";
@@ -293,9 +375,10 @@ export function initSettingsPage() {
   const list = document.createElement("div");
   list.className = "set-keys";
   shortcutsBox.append(searchField, list);
-  card.append(shortcutsBox);
+  P("keys").append(shortcutsBox);
   root.append(card);
   paintShortcuts();
+  showCat(cat);
 
   root.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;

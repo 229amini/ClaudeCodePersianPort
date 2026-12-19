@@ -358,6 +358,21 @@ window.FA = {
   setWallWhat: "وقتی به سقف پنج‌ساعته می‌رسد",
   wallAutoContinue: "بعد از آزاد شدن سقف، کار را خودش ادامه دهد",
   setShortcuts: "میان‌برهای صفحه‌کلید",
+  /* The settings page's categories (settingspage.js CATS), and the rows of
+     «حساب و دسترسی» that open the accounts, servers and lock sheets. */
+  setCats: {
+    general: "عمومی",
+    look: "ظاهر",
+    notify: "اعلان‌ها",
+    keys: "میان‌برها",
+    access: "حساب و دسترسی",
+  },
+  setOpenAccounts: "حساب‌ها",
+  setOpenAccountsHint: "حساب کلادی که با آن کار می‌کنید، ورود با حساب دیگر یا خروج",
+  setOpenServers: "سرورها",
+  setOpenServersHint: "کار کردن کلاد روی یک سرور لینوکسی، در حالی که پنجره روی همین رایانه است",
+  setOpenLock: "قفل",
+  setOpenLockHint: "رمز روی گفتگوهای این رایانه، وقتی از پشت آن بلند می‌شوید",
   keysSearch: "جست‌وجو در میان‌برها",
   keysNoMatch: "میان‌بری با این عبارت نیست.",
   keysList: {
@@ -378,7 +393,7 @@ window.FA = {
     activity: "پنل فعالیت",
     sidePanel: "پنل کناری: تغییرات، گفتگوهای فرعی، کارهای پس‌زمینه",
     zoom: "بزرگ‌تر، کوچک‌تر، اندازهٔ اصلی",
-    focusN: "رفتن به قاب شمارهٔ ۱ تا ۶",
+    focusN: "رفتن به قاب شمارهٔ ۱ تا ۴",
     nearest: "نزدیک‌ترین قاب در آن جهت",
     nextPane: "قاب بعدی و قبلی",
     zoomPane: "تمام‌صفحه کردن قاب و برگرداندن",
@@ -1054,13 +1069,18 @@ window.FA = {
 
   /* The notification centre: what happened in a
      conversation you were not looking at. */
-  bellTitle: "فعالیت",
-  bellUnread: "فعالیت — {n} خوانده‌نشده",
-  /* The Activity panel (Codex's Activity view, wiki/codex-blend-redesign.md):
+  bellTitle: "اعلان‌ها",
+  bellUnread: "اعلان‌ها — {n} خوانده‌نشده",
+  /* The bell's panel, after Codex's Activity view (wiki/codex-blend-redesign.md)
+     but NOT named «فعالیت»: that word is the Alt+A panel's (activity.js).
      what every open conversation is doing NOW, filterable by state, above the
      notices. The filter names the state from the person's side. */
+  /* A pane title's menu (chrome.js titleMenuItems): its tooltip, and the one
+     line it shows before the conversation has a session to rename or pin. */
+  titleMenu: "گزینه‌های این گفتگو",
+  titleMenuFresh: "گفتگو هنوز شروع نشده است",
   activityNow: "همین حالا",
-  activityHistory: "اعلان‌ها",
+  activityHistory: "خبرهای تازه",
   activityQuiet: "هیچ گفتگویی کار یا انتظاری ندارد",
   activityFilter: {
     all: "همه",

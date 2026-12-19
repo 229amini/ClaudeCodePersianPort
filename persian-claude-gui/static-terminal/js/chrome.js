@@ -1431,6 +1431,85 @@ function startSessionRename(li, btn, sess, projPath) {
   });
 }
 
+/* --- the title's menu (Claude Desktop's title ⌄, wiki/codex-blend-redesign.md
+   phase 3) ------------------------------------------------------------------
+   A click on a pane's title opens what the conversation's sidebar row menu
+   offers about the conversation itself: rename (edited in the title, where it
+   is read), pin, unread, copy its id. Same endpoints as the row; nothing here
+   about where the row sits (sections, delete) - that is the list's business. */
+function findSession(id) {
+  for (const proj of lastProjects) {
+    const sess = (proj.sessions ?? []).find((s) => s.session_id === id);
+    if (sess) return { sess, path: proj.path };
+  }
+  return null;
+}
+
+export function titleMenuItems(cell) {
+  const id = openTabEntry(cell.tab)?.session_id;
+  const found = id ? findSession(id) : null;
+  if (!found) return [{ note: FA.titleMenuFresh }];
+  const { sess, path } = found;
+  return [
+    { icon: SVG.rename, text: FA.renameSession, key: "R",
+      run: () => startTitleRename(cell, sess, path) },
+    { icon: sess.pinned ? SVG.unpin : SVG.pin,
+      text: sess.pinned ? FA.unpinSession : FA.pinSession, key: "P",
+      run: () => sessionMeta(sess.session_id, { pinned: !sess.pinned }) },
+    { icon: SVG.unread, text: sess.unread ? FA.markSessionRead : FA.markSessionUnread, key: "U",
+      run: () => sessionMeta(sess.session_id, { unread: !sess.unread }) },
+    { icon: SVG.copy, text: FA.copySessionId, key: "C",
+      run: () => copySessionId(sess.session_id) },
+  ];
+}
+
+/* The title becomes its own field, startSessionRename()'s shape: Enter saves,
+   Esc and blur cancel, the next paint of the title ends it either way. */
+function startTitleRename(cell, sess, path) {
+  const title = cell.root.querySelector(".topbar-title");
+  if (!title || cell.root.querySelector(".title-rename")) return;
+  const field = document.createElement("input");
+  field.type = "text";
+  field.className = "proj-rename title-rename";
+  field.setAttribute("dir", "auto");
+  field.maxLength = TITLE_MAX;
+  field.value = sess.title || sess.preview || "";
+  field.setAttribute("aria-label", FA.renameSession);
+  title.hidden = true;
+  title.after(field);
+  field.focus();
+  field.select();
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    field.remove();
+    title.hidden = false;
+  };
+  field.addEventListener("blur", close);
+  field.addEventListener("keydown", async (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      return;
+    }
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const text = field.value.trim();
+    close();
+    if (!text || text === (sess.title || sess.preview)) return;
+    try {
+      await api("/api/session/rename", { session_id: sess.session_id, title: text,
+                                         path, worktree: sess.worktree });
+    } catch {
+      return;
+    }
+    sessionTitles.set(sess.session_id, text);
+    loadProjects();
+  });
+}
+
 /* --- searching the conversations (the VS Code extension's session search) ---
 
    One field above the lists. While it holds text the sidebar is ONE flat list
