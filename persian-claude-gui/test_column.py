@@ -319,15 +319,15 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
     # in a 32px gutter on the PHYSICAL right (the extension's 30px, on the scale since 2026-10-07). An English answer and a Persian
     # one must keep the same gutter, or the rail would jump sides row to row,
     # the "scattered" row 0.6.0 removed the old ⏺ for.
-    # 2026-12-18, the Claude Desktop look (desktop.css, the default): Desktop's
-    # answers carry NO dot and no rail, so no gutter either - the same for an
-    # English and a Persian answer, which is the part that never changes.
+    # 2026-12-19: the Claude Desktop look (desktop.css) keeps the classic
+    # transcript - the user compared both and kept the timeline - so the dot
+    # and its gutter hold in either look.
     marks = m.get("marks") or []
-    check("no assistant row wears a timeline dot (Desktop draws none)",
-          len(marks) == 2 and all(x == "none" for x in marks),
+    check("every assistant row wears the timeline dot",
+          len(marks) == 2 and all(x == '""' for x in marks),
           str(marks))
-    check("and no gutter for one, RTL and LTR alike",
-          m.get("gutters") == [0, 0],
+    check("and the same 32px right gutter, RTL and LTR alike",
+          m.get("gutters") == [32, 32],
           str(m.get("gutters")))
     check("the step sits in a run whose one line names what happened",
           m.get("runLine") == "note.md \u062e\u0648\u0627\u0646\u062f\u0647 \u0634\u062f",
@@ -433,9 +433,9 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
     replay = m.get("replayShape") or {}
     clear = ("rgba(0, 0, 0, 0)", "transparent")
 
-    check("your message is Desktop's bubble: #252525, 16px radius, 12x20 padding",
-          live.get("bg") == "rgb(37, 37, 37)" and live.get("radius") == "16px"
-          and live.get("padBlock") == 12 and live.get("padInline") == 20,
+    check("your message is the extension's box: input fill, 6px radius, 4x8 padding",
+          live.get("bg") == "rgb(49, 49, 49)" and live.get("radius") == "6px"
+          and live.get("padBlock") == 4 and live.get("padInline") == 8,
           f"bg {live.get('bg')}, radius {live.get('radius')}, padding "
           f"{live.get('padBlock')}/{live.get('padInline')}")
 

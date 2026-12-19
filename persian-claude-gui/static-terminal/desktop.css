@@ -31,8 +31,6 @@
   --app-secondary-foreground: #9c9c9c;
   --fg-faint: #8e8e8e;
   --d-side: #1f1f1f;
-  --d-bubble: #252525;
-  --d-code: #2a2a2a;
   --d-add: #32d74b;
   /* Type: prose 16 (Desktop's 1rem prose), chrome 14. */
   --app-body-font-size: 16px;
@@ -90,60 +88,37 @@
 }
 :root[data-look="desktop"] .pane-btn svg { inline-size: 20px; block-size: 20px; }
 
-/* --- the transcript --------------------------------------------------------- */
-/* No timeline: Desktop's answers carry no dot and no rail. */
-:root[data-look="desktop"] .log > :is(.msg.assistant:not(.side), details.card, .pulse, .recap, .todos, .msg.agent-note) {
-  padding-right: 0;
-}
-:root[data-look="desktop"] .log > :is(.msg.assistant:not(.side), details.card, .pulse, .recap, .todos, .msg.agent-note)::before,
-:root[data-look="desktop"] .log > :is(.msg.assistant:not(.side), details.card, .pulse, .recap, .todos, .msg.agent-note)::after {
-  content: none;
-}
-:root[data-look="desktop"] .msg.assistant { line-height: 1.8; }
-
-/* Your message: a #252525 bubble, no border, round corners, roomy. */
-:root[data-look="desktop"] .msg.user:not(.side) {
-  max-width: min(85%, 62ch);
-  background: var(--d-bubble);
-  border: 0;
-  border-radius: 16px;
-  padding: 12px 20px;
-  line-height: 1.8;
-}
-
-/* Inline code: a quiet #2a2a2a chip. */
-:root[data-look="desktop"] .msg :not(pre) > code {
-  background: var(--d-code);
-  border: 0;
-  border-radius: 4px;
-  color: var(--app-primary-foreground);
-}
-:root[data-look="desktop"] .msg pre {
-  background: var(--app-primary-background);
-  border: 1px solid var(--d-code);
-  border-radius: var(--d-radius);
-}
-
-/* A run of steps: one grey line, then a bordered card when opened. */
-:root[data-look="desktop"] .log details.card {
-  border-color: var(--d-code);
-  border-radius: var(--d-radius);
-  background: var(--app-primary-background);
-}
-:root[data-look="desktop"] .log details.card > summary,
-:root[data-look="desktop"] .log .run > summary {
-  color: var(--app-secondary-foreground);
+/* --- the transcript: the classic look, kept (user, 2026-12-19) -------------- */
+/* Desktop's 16px #f0f0f0 type was measured on its Latin face; on Vazirmatn the
+   same numbers read loud and unfamiliar. The user compared both and kept the
+   classic transcript (timeline, 14px, #ccc, mono file names) inside the new
+   chrome. So no transcript rule lives in this file: the classic tokens are
+   restored on .log, and the aliases style.css resolves at :root are restated
+   here because a custom property resolves where it is declared. */
+:root[data-look="desktop"] .log {
+  --app-primary-foreground: #cccccc;
+  --app-secondary-foreground: #9d9d9d;
+  --app-input-background: #313131;
+  --app-input-border: #454545;
+  --app-menu-background: #1f1f1f;
+  --app-primary-border-color: #2b2b2b;
+  --app-list-hover-background: #2a2d2e;
+  --app-body-font-size: 14px;
+  --app-font-size: 13px;
+  --fg: var(--app-primary-foreground);
+  --fg-prose: var(--app-primary-foreground);
+  --fg-muted: var(--app-secondary-foreground);
+  --fg-faint: #8a8a8a;
+  --raise: var(--app-input-background);
+  --bg-elev: var(--app-menu-background);
+  --border: var(--app-primary-border-color);
+  --border-strong: var(--app-input-border);
+  --fs-body: var(--app-body-font-size);
+  --fs-ui: var(--app-font-size);
+  --log-gap: 8px;
 }
 :root[data-look="desktop"] .d-add,
-:root[data-look="desktop"] .log .add,
 :root[data-look="desktop"] .d-plus { color: var(--d-add); }
-
-/* The turn's changed files: a bordered list, no header. */
-:root[data-look="desktop"] .change-card {
-  background: transparent;
-  border: 1px solid var(--d-code);
-  border-radius: var(--d-radius);
-}
 
 /* --- the composer: a #303030 box, no border, controls under it ------------- */
 :root[data-look="desktop"] .comp-box {
@@ -394,26 +369,6 @@
 }
 :root[data-look="desktop"] .cell[data-home="true"] .empty-pane { inline-size: min(100% - 40px, 680px); }
 :root[data-look="desktop"] .cell[data-home="true"] .d-home { inline-size: 100%; }
-
-/* A run of steps reads at prose size in grey, like «Created hello.txt, ran a
-   command +1 ›»; its counts are the green/red of the same line. */
-:root[data-look="desktop"] details.card.run > summary { font-size: 16px; gap: 8px; }
-:root[data-look="desktop"] .run-stat { font-size: 16px; }
-:root[data-look="desktop"] .msg :not(pre) > code { font-size: 14px; padding: 2px 4px; }
-
-/* The turn's change card: Desktop has no header row - the files ARE the card. */
-:root[data-look="desktop"] .change-card { font-size: 16px; padding: 4px; }
-/* Desktop's card has no header; ours keeps its count and total as one quiet
-   line - the colleague reads «۲ فایل ویرایش شد» there (test_marks measures it). */
-:root[data-look="desktop"] .change-head {
-  padding: 4px 16px;
-  font-size: 14px;
-  color: var(--app-secondary-foreground);
-  background: transparent;
-  border: 0;
-}
-:root[data-look="desktop"] .change-row { min-block-size: 44px; padding: 0 16px; border-radius: 8px; }
-:root[data-look="desktop"] .change-file { font-family: inherit; font-size: 16px; }
 }
 
 @layer desktop {
