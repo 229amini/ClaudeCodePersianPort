@@ -55,6 +55,11 @@ window.fetch = async (url, opts) => {
     { session_id: "s1", title: "گفتگوی یک", preview: "", modified: 100 },
     { session_id: "s2", title: "گفتگوی دو", preview: "", modified: 90 }] }] });
   if (u.startsWith("/api/agents")) return json({ agents: [] });
+  if (u.startsWith("/api/outputs")) return json({ files: [
+    { path: "C:/kar/گزارش.md", name: "گزارش.md", dir: "C:/kar", exists: true, size: 2048, kind: "text" },
+    { path: "C:/kar/old.txt", name: "old.txt", dir: "C:/kar", exists: false, size: 0, kind: "text" }] });
+  if (u.startsWith("/api/output?")) return new Response("# سلام\n\nمتن **پررنگ**",
+    { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   return json({ ok: true });
 };
 const key = (k, code, mods = {}) => document.dispatchEvent(new KeyboardEvent("keydown",
@@ -163,6 +168,28 @@ const key = (k, code, mods = {}) => document.dispatchEvent(new KeyboardEvent("ke
     out.titleBack = !title.hidden && !cell.querySelector(".title-rename");
   }
 
+  /* --- the side panel's «خروجی‌ها» ---------------------------------------- */
+  key(".", "Period", { altKey: true });
+  await sleep(120);
+  const tabs = [...document.querySelectorAll(".sp-tab")];
+  out.spTabs = tabs.map((b) => b.id.replace("sp-tab-", "")).join();
+  out.spTabsOneRow = new Set(tabs.map((b) => Math.round(b.getBoundingClientRect().top))).size === 1;
+  document.getElementById("sp-tab-outputs").click();
+  await sleep(200);
+  const orows = [...document.querySelectorAll(".out-row")];
+  out.outRows = orows.length;
+  out.outGoneDisabled = orows[1]?.disabled === true && orows[0]?.disabled === false;
+  const oname = orows[0]?.querySelector(".out-name");
+  out.outNameLtr = oname ? getComputedStyle(oname).direction : "";
+  orows[0]?.click();
+  await sleep(200);
+  const md = document.querySelector(".out-md");
+  out.outMdHeading = md?.querySelector("h1")?.textContent ?? "";
+  out.outMdBold = md?.querySelector("strong")?.textContent ?? "";
+  [...document.querySelectorAll(".out-tools button")].find((b) => b.textContent === FA.outBack)?.click();
+  await sleep(200);
+  out.outBackToList = document.querySelectorAll(".out-row").length === 2;
+
   document.getElementById("probe-out").textContent = "PROBE" + JSON.stringify(out) + "ENDPROBE";
  } catch (err) {
   document.getElementById("probe-out").textContent =
@@ -227,6 +254,17 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
     check("rename edits the title in place and posts it",
           m.get("renameField") and m.get("renamePosted") and m.get("titleBack"),
           f"field {m.get('renameField')}, posted {m.get('renamePosted')}, back {m.get('titleBack')}")
+    check("the side panel has four tabs on one row, «خروجی‌ها» second",
+          m.get("spTabs") == "changes,outputs,side,tasks" and m.get("spTabsOneRow"),
+          f"{m.get('spTabs')} / one row {m.get('spTabsOneRow')}")
+    check("«خروجی‌ها» lists the conversation's files, a deleted one disabled",
+          m.get("outRows") == 2 and m.get("outGoneDisabled"),
+          f"{m.get('outRows')} rows, gone disabled {m.get('outGoneDisabled')}")
+    check("a file name is isolated LTR (its extension stays at the end)",
+          m.get("outNameLtr") == "ltr", repr(m.get("outNameLtr")))
+    check("a markdown output previews rendered, and back returns to the list",
+          m.get("outMdHeading") == "سلام" and m.get("outMdBold") == "پررنگ" and m.get("outBackToList"),
+          f"h1 {m.get('outMdHeading')!r}, b {m.get('outMdBold')!r}, back {m.get('outBackToList')}")
     return out
 
 

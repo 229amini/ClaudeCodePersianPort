@@ -3119,6 +3119,48 @@ g.reset_posture()
 check("a fresh process forgets the guard's bookkeeping",
       not g._guard_seen and not g._guard_failed and not g._asked)
 
+# --- written_files(): the side panel's «خروجی‌ها» (codex-blend phase 4) ----
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / "out").mkdir()
+    (root / "out" / "a.md").write_text("# a", encoding="utf-8")
+    (root / "out" / "b.png").write_bytes(b"\x89PNG")
+    (root / "secret.txt").write_text("x", encoding="utf-8")
+    log = root / "s.jsonl"
+
+    def _use(i, name, path):
+        return json.dumps({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": i, "name": name, "input": {"file_path": path}}]}})
+
+    def _res(i, err=False):
+        return json.dumps({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": i, "is_error": err, "content": "ok"}]}})
+
+    log.write_text("\n".join([
+        _use("u1", "Write", "out/a.md"), _res("u1"),
+        _use("u2", "Write", str(root / "out" / "b.png")), _res("u2"),
+        _use("u3", "Write", str(root / "secret.txt")), _res("u3", err=True),
+        _use("u4", "Read", str(root / "secret.txt")), _res("u4"),
+        _use("u5", "Edit", "out/a.md"), _res("u5"),
+        _use("u6", "Write", str(root / "gone.txt")), _res("u6"),
+    ]) + "\n", encoding="utf-8")
+    _real_tp = server.transcript_path
+    server.transcript_path = lambda cwd, sid: log if sid == "s" else None
+    try:
+        rows = server.written_files(root, "s")
+    finally:
+        server.transcript_path = _real_tp
+    names = [r["name"] for r in rows]
+    check("written_files: newest write first, a re-edit moves its file up",
+          names == ["gone.txt", "a.md", "b.png"])
+    check("...a failed write and a Read are not outputs", "secret.txt" not in names)
+    check("...a relative path resolves against the conversation's folder",
+          rows[1]["path"] == str((root / "out" / "a.md").resolve()))
+    check("...kinds and existence are reported",
+          [(r["kind"], r["exists"]) for r in rows]
+          == [("text", False), ("text", True), ("image", True)])
+    check("...no session, no outputs", server.written_files(root, None) == [])
+
 print(("FAIL — " + ", ".join(fails)) if fails else "PASS — all unit checks"
       + (f" ({len(skipped)} Windows-only skipped)" if skipped else ""))
 sys.exit(1 if fails else 0)

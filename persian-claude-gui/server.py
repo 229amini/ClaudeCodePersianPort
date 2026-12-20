@@ -3631,6 +3631,94 @@ def _text_lines(path: Path) -> list[str] | None:
     return data.decode("utf-8", errors="replace").splitlines()
 
 
+# --- Outputs (wiki/codex-blend-redesign.md phase 4) --------------------------
+# The side panel's «خروجی‌ها»: the files THIS conversation's own edit tools
+# wrote, previewed beside the transcript (Claude Desktop's Outputs card,
+# Codex's preview pane). The list is read out of the conversation's own
+# transcript, so a resumed conversation has its outputs too, and a write counts
+# only once its tool_result came back without an error -- a denied Write to
+# some path must not turn that path into something this window will show.
+# GET /api/output serves a file only if it is on that list: like /api/image,
+# this is not a file server.
+OUTPUT_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
+MAX_OUTPUT_BYTES = 5 * 1024 * 1024
+OUTPUT_IMAGE = {**IMAGE_MEDIA_TYPES, ".svg": "image/svg+xml", ".bmp": "image/bmp"}
+OUTPUT_TEXT = frozenset({
+    ".txt", ".md", ".markdown", ".json", ".csv", ".tsv", ".log", ".py", ".js", ".mjs",
+    ".ts", ".tsx", ".jsx", ".html", ".htm", ".css", ".xml", ".yaml", ".yml", ".toml",
+    ".ini", ".cfg", ".ps1", ".bat", ".cmd", ".sh", ".sql", ".java", ".c", ".h", ".cpp",
+    ".cs", ".go", ".rs", ".rb", ".php", ".kt", ".swift", ".vue", ".svelte", ".ipynb",
+})
+
+
+def output_kind(path: Path) -> str:
+    """How the panel previews it: image, pdf, text, or none."""
+    suffix = path.suffix.lower()
+    if suffix in OUTPUT_IMAGE:
+        return "image"
+    if suffix == ".pdf":
+        return "pdf"
+    if suffix in OUTPUT_TEXT:
+        return "text"
+    return "none"
+
+
+def written_files(cwd: Path, session_id: str | None) -> list[dict]:
+    """The files a conversation's own edit tools wrote, newest first.
+
+    `cwd` is where the conversation runs (its worktree when it has one): the
+    transcript lives under it and a relative `file_path` resolves against it.
+    """
+    if not session_id:
+        return []
+    transcript = transcript_path(cwd, session_id)
+    if transcript is None:
+        return []
+    asked: dict[str, str] = {}          # tool_use id -> resolved path
+    done: dict[str, None] = {}          # resolved path, in the order last written
+    try:
+        with transcript.open(encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if '"tool_use"' not in line and '"tool_result"' not in line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                content = (event.get("message") or {}).get("content")
+                if not isinstance(content, list):
+                    continue
+                for part in content:
+                    if not isinstance(part, dict):
+                        continue
+                    if part.get("type") == "tool_use" and part.get("name") in OUTPUT_TOOLS:
+                        args = part.get("input") or {}
+                        raw = args.get("file_path") or args.get("notebook_path")
+                        if isinstance(raw, str) and raw.strip():
+                            target = Path(raw)
+                            if not target.is_absolute():
+                                target = cwd / target
+                            try:
+                                asked[str(part.get("id"))] = str(target.resolve())
+                            except OSError:
+                                continue
+                    elif part.get("type") == "tool_result" and not part.get("is_error"):
+                        key = asked.pop(str(part.get("tool_use_id")), None)
+                        if key:
+                            done.pop(key, None)
+                            done[key] = None
+    except OSError:
+        return []
+    rows = []
+    for key in reversed(done):
+        path = Path(key)
+        exists = path.is_file()
+        rows.append({"path": key, "name": path.name, "dir": str(path.parent),
+                     "exists": exists, "size": path.stat().st_size if exists else 0,
+                     "kind": output_kind(path)})
+    return rows
+
+
 def list_changes(cwd: Path) -> dict:
     git = shutil.which("git")
     if not git:
@@ -7142,6 +7230,49 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 cwd = session.cwd
             self._send_json(HTTPStatus.OK, {"prompts": read_history(cwd)})
+        elif parsed.path == "/api/outputs":
+            # The side panel's «خروجی‌ها» (written_files()).
+            session = self._target(tab)
+            if session is None:
+                return
+            self._send_json(HTTPStatus.OK, {
+                "files": written_files(session.history_cwd, session.session_id)})
+        elif parsed.path == "/api/output":
+            # One of those files, for its preview -- and nothing else.
+            session = self._target(tab)
+            if session is None:
+                return
+            key = params.get("path", [""])[0]
+            listed = {row["path"]: row for row in
+                      written_files(session.history_cwd, session.session_id)}
+            row = listed.get(key)
+            path = Path(key)
+            # resolve() again: a listed file swapped for a link since it was
+            # written must not lead this route anywhere else.
+            try:
+                moved = path.resolve() != path
+            except OSError:
+                moved = True
+            if (row is None or row["kind"] == "none" or moved or not path.is_file()
+                    or path.stat().st_size > MAX_OUTPUT_BYTES):
+                self._send(HTTPStatus.NOT_FOUND, b"not found", "text/plain; charset=utf-8")
+                return
+            kind = row["kind"]
+            if kind == "image":
+                media = OUTPUT_IMAGE.get(path.suffix.lower(), "application/octet-stream")
+            elif kind == "pdf":
+                media = "application/pdf"
+            else:
+                # Source, never a page: an .html output is shown as its text.
+                media = "text/plain; charset=utf-8"
+            # A written file is the model's, not ours: nothing in it may run
+            # on this origin (an SVG's script, a page opened by hand). The PDF
+            # viewer needs its own frame, so it alone is not sandboxed.
+            headers = [("X-Content-Type-Options", "nosniff")]
+            if kind != "pdf":
+                headers.append(("Content-Security-Policy", "sandbox; default-src 'none'; "
+                                "img-src 'self' data:; style-src 'unsafe-inline'"))
+            self._send(HTTPStatus.OK, path.read_bytes(), media, extra_headers=tuple(headers))
         elif parsed.path == "/api/changes":
             # The Changes panel (§D12). Only the terminal edition asks.
             session = self._target(tab)

@@ -59,7 +59,8 @@ SCENES = ("home", "conversation", "panes3", "panes4", "permission", "question", 
           "bar-model", "bar-slash", "bar-mode", "bar-usage", "bar-plus", "marks", "tasks", "lw0", "undo",
           "search", "bar-style", "bar-switch", "audit", "ctx", "idle", "beforeafter", "accounts", "wall",
           "servers", "servers-add", "search-text", "activity",
-          "sidepanel", "settings", "shortcuts", "quickopen", "sessmenu", "acctmenu")
+          "sidepanel", "settings", "shortcuts", "quickopen", "sessmenu", "acctmenu",
+          "outputs", "outputs-md")
 
 FALLBACK_STYLE_LABELS = [
     {"id": "frugal-concise", "title": "کار روزمره",
@@ -593,6 +594,40 @@ async function run() {
     await sleep(150);
     document.getElementById("sp-tab-side")?.click();
     await sleep(200);
+    return;
+  }
+  if (SCENE === "outputs" || SCENE === "outputs-md") {
+    // The side panel's «خروجی‌ها» (codex-blend phase 4): three files this
+    // conversation wrote, one gone; then a markdown one previewed.
+    useTabs([TABS[0]], "t1");
+    APP.applyTabs({tabs: [TABS[0]], active: "t1"});
+    await sleep(60);
+    status("t1", TABS[0].cwd);
+    turn("t1", 1);
+    const dir = "D:\\projects\\ClaudeCodePersianPort\\docs";
+    const real = window.fetch;
+    window.fetch = (url, opts) => {
+      const u = String(url);
+      const reply = (body, type = "application/json") => Promise.resolve(new Response(
+        typeof body === "string" ? body : JSON.stringify(body), {headers: {"Content-Type": type}}));
+      if (u.startsWith("/api/outputs")) return reply({files: [
+        {path: dir + "\\گزارش-هفتگی.md", name: "گزارش-هفتگی.md", dir, exists: true, size: 2310, kind: "text"},
+        {path: dir + "\\chart.png", name: "chart.png", dir, exists: true, size: 48211, kind: "image"},
+        {path: dir + "\\old-notes.txt", name: "old-notes.txt", dir, exists: false, size: 0, kind: "text"}]});
+      if (u.startsWith("/api/output?")) return reply(
+        "# گزارش هفتگی\n\nاین هفته **نوار وضعیت** یک‌خطی شد و فایل `strings.fa.js` تغییر کرد.\n\n- تست چیدمان: پاس\n- تست مقیاس: پاس\n",
+        "text/plain; charset=utf-8");
+      return real(url, opts);
+    };
+    document.dispatchEvent(new KeyboardEvent("keydown",
+      {altKey: true, code: "Period", key: ".", bubbles: true}));
+    await sleep(150);
+    document.getElementById("sp-tab-outputs")?.click();
+    await sleep(250);
+    if (SCENE === "outputs-md") {
+      document.querySelector(".out-row")?.click();
+      await sleep(250);
+    }
     return;
   }
   if (SCENE === "settings" || SCENE === "shortcuts") {

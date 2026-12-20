@@ -2443,10 +2443,12 @@ details.card.run > .card-body > .msg.agent-note { padding: 8px 12px; }
   padding: 8px 8px 4px;
   border-block-end: 1px solid var(--border);
 }
-.sp-tabs { display: flex; gap: 2px; min-inline-size: 0; flex-wrap: wrap; }
+.sp-tabs { display: flex; gap: 2px; flex: 1; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
 .sp-tab {
+  flex: none;
   min-height: 28px;
   padding: 0 8px;
+  white-space: nowrap;
   border: 0;
   border-radius: var(--corner-radius-medium);
   background: none;
@@ -2513,6 +2515,46 @@ details.card.run > .card-body > .msg.agent-note { padding: 8px 12px; }
   overflow-wrap: anywhere;
 }
 .sp-a { max-width: none; padding: 0; color: var(--fg-prose); }
+/* «خروجی‌ها» (sidepanel.js paintOutputs): one row per written file - its
+   name, its size, its folder under it - and the preview that replaces the
+   list: an image fitted to the panel, a PDF in a frame, text as text. */
+.out-list { list-style: none; margin: 0; padding: 0; }
+.out-row {
+  inline-size: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "n m" "d d";
+  column-gap: 8px;
+  min-height: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.out-row:hover:not(:disabled), .out-row:focus-visible { background: var(--app-list-hover-background); outline: none; }
+.out-row:disabled { opacity: .55; cursor: default; }
+/* The name and folder are LTR boxes held at the row's start edge (the right),
+   so they line up with every other row of the panel; the size sits at the end. */
+.out-name { grid-area: n; justify-self: start; max-inline-size: 100%; overflow: hidden;
+            text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
+.out-meta { grid-area: m; align-self: center; color: var(--fg-muted); font-size: var(--fs-meta); }
+.out-row .out-dir { grid-area: d; justify-self: start; max-inline-size: 100%; overflow: hidden;
+           text-overflow: ellipsis; white-space: nowrap; padding: 0; background: none;
+           color: var(--fg-faint); font-size: var(--fs-meta); }
+.out-tools { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-inline-size: 0; }
+.out-tools .out-name { flex: 0 1 auto; min-inline-size: 0; font-weight: 600; }
+.out-view { padding: 8px; min-inline-size: 0; }
+.out-img { display: block; max-inline-size: 100%; height: auto; margin-inline: auto;
+           border-radius: var(--corner-radius-medium); }
+.out-pdf { display: block; inline-size: 100%; block-size: 70vh; border: 0;
+           border-radius: var(--corner-radius-medium); background: #fff; }
+.out-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere;
+            font-size: var(--fs-meta); color: var(--fg); }
+.out-md { color: var(--fg-prose); }
 .sp-ex-tools { display: flex; gap: 8px; }
 .sp-link {
   min-height: 24px;
@@ -2823,23 +2865,25 @@ body[data-width="full"] { --app-column-max: 100vw; }
 
 /* Markdown inside a bubble. Every block-level child also carries dir="auto"
    (set in app.js) so mixed-language messages align per paragraph. */
-.msg p, .msg li { line-height: var(--lh-fa); }
+:is(.msg, .out-md) :is(p, li) { line-height: var(--lh-fa); }
 
 /* `line-height: 1.9` is a spec MINIMUM for Persian text (spec rule 3) and stays
    exactly where it is — but the browser's default `1em` paragraph margin is
    not, and at this leading it stacks a whole blank line between paragraphs on
    top of one that already reads as a break. Halved: the leading separates the
    paragraphs, the margin only has to group them. */
-.msg p { margin: 4px 0; }
-.msg h1, .msg h2, .msg h3 { font-weight: var(--wt-strong); line-height: 1.4; margin: 8px 0 4px; color: var(--fg); }
+:is(.msg, .out-md) p { margin: 4px 0; }
+:is(.msg, .out-md) :is(h1, h2, h3) { font-weight: var(--wt-strong); line-height: 1.4; margin: 8px 0 4px; color: var(--fg); }
 /* The UA's 2em h1 read as a page title in the middle of an answer. A heading
    in a reply is a section label: a step or two above the body, as claude.ai
    sets it. */
-.msg h1 { font-size: 16px; }
-.msg h2 { font-size: 14px; }
-.msg h3 { font-size: 13px; }
-.msg strong { color: var(--fg); }
-.msg ul, .msg ol { padding-inline-start: 20px; margin: 4px 0; }
+:is(.msg, .out-md) h1 { font-size: 16px; }
+:is(.msg, .out-md) h2 { font-size: 14px; }
+:is(.msg, .out-md) h3 { font-size: 13px; }
+:is(.msg, .out-md) strong { color: var(--fg); }
+/* The Outputs preview (sidepanel.js) renders a written .md under the same
+   type as an answer, not the UA's page defaults. */
+:is(.msg, .out-md) :is(ul, ol) { padding-inline-start: 20px; margin: 4px 0; }
 .msg blockquote {
   border-inline-start: 2px solid #616161;
   padding-inline-start: 12px;
@@ -3724,6 +3768,9 @@ button.round {
 .comp-box.bash { border-color: var(--bash); --ring: var(--bash); }
 .comp-box.bash .comp-mark { color: var(--bash); }
 .comp-box.bash .input::placeholder { color: var(--bash); }
+/* A narrow pane wrapped the placeholder to a second line and cut it there
+   (codex-blend phase 5): one line, ending in … when the pane is too narrow. */
+.comp-box .input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* An EMPTY box has no text for dir="auto" to measure, so Chromium lays it out
    LTR - and the placeholder, Persian with a key name in it («… Shift+Space»),
    drew its words in the wrong order at the wrong edge. While the placeholder

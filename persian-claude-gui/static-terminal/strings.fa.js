@@ -279,12 +279,20 @@ window.FA = {
   spClose: "بستن پنل کناری",
   spTabs: {
     changes: "تغییرات",
-    side: "گفتگوهای فرعی",
-    tasks: "کارهای پس‌زمینه",
+    outputs: "خروجی‌ها",
+    side: "فرعی",
+    tasks: "پس‌زمینه",
   },
   spAskPlaceholder: "پرسش فرعی دربارهٔ این گفتگو؛ گفتگوی اصلی دست نمی‌خورد",
   spFollowUp: "پرسش بعدی در همین گفتگوی فرعی",
   spAsk: "بپرس",
+  /* «خروجی‌ها»: the files this conversation wrote, previewed (sidepanel.js). */
+  spNoChat: "گفتگویی روی صفحه نیست.",
+  outEmpty: "این گفتگو هنوز فایلی ننوشته است.",
+  outGone: "دیگر وجود ندارد",
+  outBack: "همهٔ خروجی‌ها",
+  outFailed: "این فایل باز نشد.",
+  outNoPreview: "برای این نوع فایل پیش‌نمایشی نیست.",
   spNoSessionYet: "این گفتگو هنوز شروع نشده است؛ پس از اولین پیام می‌شود دربارهٔ آن پرسید.",
   spSaved: "گفتگوهای فرعی ذخیره‌شده",
   spNone: "هنوز گفتگوی فرعی‌ای ندارد.",
@@ -569,7 +577,7 @@ window.FA = {
   // The prompt's placeholder by state: the only key
   // hint left under the prompt is the one a Persian writer needs every line.
   phIdle: "پیام خود را بنویسید — نیم‌فاصله: Shift+Space",
-  phBusy: "در حال کار — پیام بعدی در صف می‌ماند · Esc برای توقف",
+  phBusy: "در حال کار — Esc برای توقف",
   /* The button at the end of the box, after claude.ai/code's
      «Send» / «Queue for later»: mid-turn a message either goes now, into the
      running turn, or waits here until that turn is over. */

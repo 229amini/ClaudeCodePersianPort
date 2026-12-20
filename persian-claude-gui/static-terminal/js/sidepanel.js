@@ -7,6 +7,9 @@
    Three tabs, each a re-home of something the window already had:
      تغییرات            git's listing for the pane's folder (changes.js
                         changesView, the same code the pane's own panel draws)
+     خروجی‌ها           the files this conversation's edit tools wrote
+                        (server.py written_files), each previewed here: an
+                        image, a PDF, text or markdown (codex-blend phase 4)
      گفتگوهای فرعی      `/btw` kept: every side question and its answer saved
                         per conversation (server.py side-chats.json), reopened,
                         continued, deleted, and an answer sent on to the main
@@ -18,8 +21,8 @@
    window.STRINGS (wiki/frontend-modules.md).
    ========================================================================= */
 
-import { api } from "./api.js";
-import { renderMarkdown } from "./bidi.js";
+import { api, token } from "./api.js";
+import { renderMarkdown, pathEl } from "./bidi.js";
 import { label } from "./render.js";
 import { changesView } from "./changes.js";
 import { dockTasks } from "./agents.js";
@@ -27,7 +30,7 @@ import { readPref, writePref } from "./prefs.js";
 
 const FA = window.STRINGS;
 const PREF = "pcg.sidepanel";
-const TABS = ["changes", "side", "tasks"];
+const TABS = ["changes", "outputs", "side", "tasks"];
 const faNum = (n) => Number(n ?? 0).toLocaleString("fa-IR");
 
 /* What a follow-up in a side chat carries of the chat so far. side_question
@@ -58,6 +61,7 @@ export function makeSidePanel(root, { current }) {
   let openChat = "";             // the side chat on screen, "" = the list
   const pending = new Map();     // session id -> {chat, question} while one is out
   let paintedFor = "";           // the tab the body was last painted for
+  let previewing = null;         // the output on screen, null = the list
 
   root.setAttribute("aria-label", FA.spTitle);
 
@@ -176,11 +180,132 @@ export function makeSidePanel(root, { current }) {
     // Keyed on the session too: a fresh conversation's id arrives with its
     // first system/init, after the panel may already have drawn «not started».
     if (!force && key === paintedFor) return;
-    if (!paintedFor.startsWith((tab ?? "") + "|")) openChat = "";
+    if (!paintedFor.startsWith((tab ?? "") + "|")) { openChat = ""; previewing = null; }
     paintedFor = key;
     if (active === "changes") changes.load();
+    else if (active === "outputs") paintOutputs();
     else if (active === "side") paintSide();
     // tasks: agents.js paints the lent body itself, from its own registry.
+  }
+
+  // --- the outputs tab -------------------------------------------------------
+  const outputUrl = (tab, path) => "/api/output?tab=" + encodeURIComponent(tab)
+    + "&path=" + encodeURIComponent(path) + "&t=" + encodeURIComponent(token);
+  const sizeText = (n) => (n >= 1048576 ? faNum((n / 1048576).toFixed(1)) + " MB"
+    : n >= 1024 ? faNum(Math.round(n / 1024)) + " KB" : faNum(n) + " B");
+
+  /* A file's name in the UI font, isolated LTR so its extension stays at the
+     end («گزارش.md», not «md.گزارش»). Not a .path chip: a name is a label
+     here, its folder under it is the path. */
+  function fileName(value) {
+    const bdi = document.createElement("bdi");
+    bdi.className = "out-name";
+    bdi.dir = "ltr";
+    bdi.textContent = value ?? "";
+    return bdi;
+  }
+
+  async function paintOutputs() {
+    const body = bodies.outputs;
+    const { tab } = current();
+    if (previewing) { paintPreview(previewing); return; }
+    if (!tab) { body.replaceChildren(muted(FA.spNoChat)); return; }
+    let files = [];
+    try {
+      files = (await api("/api/outputs?tab=" + encodeURIComponent(tab))).files ?? [];
+    } catch (err) {
+      files = [];
+    }
+    if (active !== "outputs" || current().tab !== tab || previewing) return;
+    const tools = document.createElement("div");
+    tools.className = "sp-tools";
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.className = "ch-refresh";
+    refresh.textContent = FA.chRefresh;
+    refresh.addEventListener("click", () => paintOutputs());
+    tools.append(refresh);
+    if (!files.length) { body.replaceChildren(tools, muted(FA.outEmpty)); return; }
+    const list = document.createElement("ul");
+    list.className = "out-list";
+    for (const f of files) {
+      const li = document.createElement("li");
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "out-row";
+      row.dataset.kind = f.kind;
+      const name = fileName(f.name);
+      const where = pathEl(f.dir);
+      where.classList.add("out-dir");
+      const meta = label(f.exists ? sizeText(f.size) : FA.outGone, "out-meta");
+      meta.dir = f.exists ? "ltr" : "auto";
+      row.append(name, meta, where);
+      row.disabled = !f.exists;
+      row.title = f.path;
+      row.addEventListener("click", () => { previewing = f; paintPreview(f); });
+      li.append(row);
+      list.append(li);
+    }
+    body.replaceChildren(tools, list);
+  }
+
+  /* One output, previewed: an image, a PDF in the browser's own viewer, text
+     as text (markdown rendered, under the spec's rules like any answer). The
+     server sends each only if this conversation wrote it, sandboxed. */
+  async function paintPreview(f) {
+    const body = bodies.outputs;
+    const { tab } = current();
+    const tools = document.createElement("div");
+    tools.className = "sp-tools out-tools";
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "ch-refresh";
+    back.textContent = FA.outBack;
+    back.addEventListener("click", () => { previewing = null; paintOutputs(); });
+    const name = fileName(f.name);
+    name.title = f.path;
+    tools.append(back, name);
+    const view = document.createElement("div");
+    view.className = "out-view";
+    body.replaceChildren(tools, view);
+    const url = outputUrl(tab ?? "", f.path);
+    if (f.kind === "image") {
+      const img = document.createElement("img");
+      img.className = "out-img";
+      img.alt = f.name;
+      img.src = url;
+      img.addEventListener("error", () => view.replaceChildren(muted(FA.outFailed)));
+      view.append(img);
+    } else if (f.kind === "pdf") {
+      const frame = document.createElement("iframe");
+      frame.className = "out-pdf";
+      frame.title = f.name;
+      frame.src = url;
+      view.append(frame);
+    } else if (f.kind === "text") {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(String(res.status));
+        const text = await res.text();
+        if (previewing !== f) return;
+        if (/\.(md|markdown)$/i.test(f.name)) {
+          const md = document.createElement("div");
+          md.className = "out-md";
+          md.append(...renderMarkdown(text).childNodes);
+          view.append(md);
+        } else {
+          const pre = document.createElement("pre");
+          pre.className = "out-text";
+          pre.dir = "auto";
+          pre.textContent = text;
+          view.append(pre);
+        }
+      } catch (err) {
+        view.replaceChildren(muted(FA.outFailed));
+      }
+    } else {
+      view.append(muted(FA.outNoPreview));
+    }
   }
 
   // --- the side chats tab ----------------------------------------------------
