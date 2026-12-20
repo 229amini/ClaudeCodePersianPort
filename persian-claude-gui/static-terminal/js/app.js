@@ -73,6 +73,7 @@ import { makeChanges } from "./changes.js";
 import { makeActivity } from "./activity.js";
 import { makeSidePanel } from "./sidepanel.js";
 import { loadSettings, getSetting } from "./settings.js";
+import { initHeartbeatNotice } from "./heartbeat.js";
 import { initViewMode } from "./viewmode.js";
 import { initLook } from "./look.js";
 import { initSettingsPage, openSettings, settingsOpen, closeSettings } from "./settingspage.js";
@@ -103,6 +104,7 @@ initHosts();
 // lockGate() reloads into the gate.
 if (document.documentElement.dataset.locked === "1") await lockGate(true);
 else lockGate(false);
+initHeartbeatNotice();   // once, where the server really sends it
 
 // Reused by history replay and by spec-test.html, so the acceptance tests
 // exercise the shipping code path rather than a copy of it.

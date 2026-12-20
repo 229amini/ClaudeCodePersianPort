@@ -4194,3 +4194,21 @@ body.pcg-locked > :not(#hosts):not(#host-frames):not(#lock-screen):not(#lock-cur
 .host-dot.locked { background: var(--fg-muted); }
 .host-lock { display: inline-flex; align-items: center; justify-content: center; }
 .host-wrap:not(.on):not(:hover) .host-lock { visibility: hidden; }
+
+/* The usage heartbeat's one-time notice (js/heartbeat.js). A corner card, not
+   a dialog: nothing waits on it, and the window works around it. Top corner,
+   because the foot belongs to the prompt. */
+.hb-notice {
+  position: fixed;
+  inset-block-start: 56px;
+  inset-inline-end: 16px;
+  z-index: 30;
+  max-inline-size: 360px;
+  padding: 12px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .35);
+}
+.hb-notice p { margin: 0 0 12px; }
+.hb-actions { display: flex; gap: 8px; }

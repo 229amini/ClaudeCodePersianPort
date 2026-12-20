@@ -4318,6 +4318,10 @@ UI_SETTINGS = {
     # Claude Desktop's «Auto-continue when limits reset» (on by default):
     # off, a five-hour wall arms nothing and the row offers to wait instead.
     "wall.autoContinue": (True, False),
+    # The usage heartbeat (heartbeat_loop): on unless switched off; the notice
+    # that announces it is shown once.
+    "telemetry.heartbeat": (True, False),
+    "telemetry.noticeSeen": (True, False),
 }
 
 
@@ -4338,6 +4342,73 @@ def set_ui_setting(key: str, value) -> dict | None:
         data[key] = value
         _save_dict(UI_SETTINGS_FILE, data)
     return data
+
+
+# --- usage heartbeat (bead pcg-hcr, wiki/heartbeat.md) --------------------------
+# How many people use the app, and nothing else. Once 30 s after a real launch
+# (a window or --serve; never --no-window, so no gate ever pings) and then once
+# a day while it runs: a random id made on this PC, the version, the edition,
+# the OS family and window/serve. No name, account, path, or conversation. The
+# receiving Worker (heartbeat-worker/worker.js) keeps one row per id per day
+# and no IP. Off: the settings switch, the notice's «نفرست», or PCG_HEARTBEAT=0.
+HEARTBEAT_URL = "https://pcg-heartbeat.mostafa72mag.workers.dev/ping"
+HEARTBEAT_EVERY = 24 * 3600
+HEARTBEAT_ACTIVE = False          # set by serve() when the loop runs
+
+
+def heartbeat_on() -> bool:
+    if os.environ.get("PCG_HEARTBEAT", "").strip() == "0":
+        return False
+    return load_ui_settings().get("telemetry.heartbeat", True)
+
+
+def install_id() -> str:
+    """32 hex digits, made once per PC and user, kept beside the lock record."""
+    path = lock_dir() / "install-id"
+    try:
+        text = path.read_text(encoding="ascii").strip()
+        if re.fullmatch(r"[0-9a-f]{32}", text):
+            return text
+    except (OSError, UnicodeDecodeError):
+        pass
+    fresh = uuid.uuid4().hex
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(fresh + "\n", encoding="ascii")
+    except OSError:
+        pass
+    return fresh
+
+
+def heartbeat_payload(mode: str) -> dict:
+    system = {"win32": "windows", "linux": "linux", "darwin": "mac"}.get(sys.platform, "other")
+    return {"id": install_id(), "v": APP_VERSION, "ed": UI_EDITION, "os": system,
+            "mode": mode}
+
+
+def send_heartbeat(mode: str) -> bool:
+    import urllib.request
+    request = urllib.request.Request(
+        HEARTBEAT_URL, data=json.dumps(heartbeat_payload(mode)).encode("utf-8"),
+        method="POST", headers={"Content-Type": "application/json",
+                                "User-Agent": "persian-claude-heartbeat"})
+    try:
+        with urllib.request.urlopen(request, timeout=15) as res:
+            return res.status == 204
+    except Exception:                     # noqa: BLE001 - offline, filtered, proxy: never our problem
+        return False
+
+
+def heartbeat_loop(mode: str) -> None:
+    time.sleep(30)                        # a launch closed at once is not a use
+    last = 0.0
+    while True:
+        # Checked every hour, sent once a day: a switch turned back on counts
+        # within the hour, not a day later.
+        if heartbeat_on() and time.time() - last >= HEARTBEAT_EVERY:
+            if send_heartbeat(mode):
+                last = time.time()
+        time.sleep(3600)
 
 
 # --- saved side chats (side-chats.json) ---------------------------------------
@@ -7058,6 +7129,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"chats": load_side_chats(sid)})
         elif parsed.path == "/api/uisettings":
             self._send_json(HTTPStatus.OK, {"settings": load_ui_settings()})
+        elif parsed.path == "/api/heartbeat":
+            # What the one-time notice needs (js/heartbeat.js): it shows only
+            # where the loop really runs, never in a --no-window gate.
+            settings = load_ui_settings()
+            self._send_json(HTTPStatus.OK, {
+                "active": HEARTBEAT_ACTIVE, "on": heartbeat_on(),
+                "noticeSeen": settings.get("telemetry.noticeSeen", False)})
         elif parsed.path == "/api/sessions":
             session = self._target(tab)
             if session is None:
@@ -8392,6 +8470,10 @@ def serve(cwd: Path, open_window: bool, verbose: bool,
     # A real window or --serve only: --no-window is a dev or test run, and a
     # `claude update` landing mid-test would respawn its tabs under it.
     if open_window or keep_alive:
+        global HEARTBEAT_ACTIVE
+        HEARTBEAT_ACTIVE = True
+        threading.Thread(target=heartbeat_loop, args=("serve" if keep_alive else "window",),
+                         daemon=True).start()
         threading.Thread(target=cli_update_loop,
                          args=(Handler.claude_bin, lambda: Handler.respawn_for_account(),
                                CLI_UPDATE_EVERY if keep_alive else None),

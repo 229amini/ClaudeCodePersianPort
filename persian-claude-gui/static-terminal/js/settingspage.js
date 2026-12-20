@@ -355,6 +355,10 @@ export function initSettingsPage() {
   P("general").append(heading(FA.setWall));
   P("general").append(field(FA.setWallWhat, toggle("wall.autoContinue", FA.wallAutoContinue)));
 
+  // The usage heartbeat (server.py heartbeat_loop, js/heartbeat.js).
+  P("general").append(heading(FA.setPrivacy));
+  P("general").append(field(FA.setPrivacyWhat, toggle("telemetry.heartbeat", FA.hbSwitch)));
+
   P("access").append(heading(FA.setCats.access));
   P("access").append(
     sheetRow("btn-accounts", FA.setOpenAccounts, FA.setOpenAccountsHint),

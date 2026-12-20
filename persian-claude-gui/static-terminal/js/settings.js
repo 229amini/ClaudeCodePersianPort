@@ -30,6 +30,7 @@ export const DEFAULTS = {
   "notify.flash": true,
   "stop.background": true,
   "wall.autoContinue": true,
+  "telemetry.heartbeat": true,
 };
 
 const values = {};

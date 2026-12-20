@@ -119,7 +119,8 @@ def main() -> int:
     threading.Thread(target=api.serve_forever, daemon=True).start()
     env = {**os.environ, "PYTHONIOENCODING": "utf-8",
            "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{api.server_port}",
-           "ANTHROPIC_API_KEY": "sk-ant-probe-not-a-key"}
+           "ANTHROPIC_API_KEY": "sk-ant-probe-not-a-key",
+           "PCG_HEARTBEAT": "0"}          # a real window: never count a probe as a user
     before = app_windows()
     lines: list[str] = []
     proc = subprocess.Popen([sys.executable, str(HERE / "server.py"), "--cwd", str(project),

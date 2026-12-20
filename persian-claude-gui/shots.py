@@ -60,7 +60,7 @@ SCENES = ("home", "conversation", "panes3", "panes4", "permission", "question", 
           "search", "bar-style", "bar-switch", "audit", "ctx", "idle", "beforeafter", "accounts", "wall",
           "servers", "servers-add", "search-text", "activity",
           "sidepanel", "settings", "shortcuts", "quickopen", "sessmenu", "acctmenu",
-          "outputs", "outputs-md")
+          "outputs", "outputs-md", "heartbeat")
 
 FALLBACK_STYLE_LABELS = [
     {"id": "frugal-concise", "title": "کار روزمره",
@@ -628,6 +628,22 @@ async function run() {
       document.querySelector(".out-row")?.click();
       await sleep(250);
     }
+    return;
+  }
+  if (SCENE === "heartbeat") {
+    // The usage heartbeat's one-time notice (js/heartbeat.js), over a conversation.
+    useTabs([TABS[0]], "t1");
+    APP.applyTabs({tabs: [TABS[0]], active: "t1"});
+    await sleep(60);
+    status("t1", TABS[0].cwd);
+    turn("t1", 1);
+    const real = window.fetch;
+    window.fetch = (url, opts) => String(url).startsWith("/api/heartbeat")
+      ? Promise.resolve(new Response(JSON.stringify({active: true, on: true, noticeSeen: false}),
+          {headers: {"Content-Type": "application/json"}}))
+      : real(url, opts);
+    (await import("./js/heartbeat.js")).initHeartbeatNotice();
+    await sleep(250);
     return;
   }
   if (SCENE === "settings" || SCENE === "shortcuts") {

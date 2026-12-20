@@ -65,7 +65,9 @@ def boot(port, env):
     proc = subprocess.Popen(
         [sys.executable, str(HERE / "server.py"), "--serve", "--port", str(port),
          "--ui", "terminal", "--quiet", "--cwd", str(HERE)],
-        env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        # PCG_HEARTBEAT=0: --serve starts the usage heartbeat (wiki/heartbeat.md);
+        # a gate must never count as a user.
+        env={**env, "PCG_HEARTBEAT": "0"}, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         if proc.poll() is not None:

@@ -63,6 +63,7 @@ import { makeComposer } from "./composer.js";
 import { makeControls } from "./controls.js";
 import { initAgents, applyAgents, refreshAgents, resetAgents } from "./agents.js";
 import { api, token } from "./api.js";
+import { initHeartbeatNotice } from "./heartbeat.js";
 import { closeDiff } from "./marks.js";
 
 const FA = window.STRINGS;
@@ -78,6 +79,7 @@ initHosts();
 // lockGate() reloads into the gate.
 if (document.documentElement.dataset.locked === "1") await lockGate(true);
 else lockGate(false);
+initHeartbeatNotice();   // once, where the server really sends it
 
 // Reused by history replay and by spec-test.html, so the acceptance tests
 // exercise the shipping code path rather than a copy of it.
