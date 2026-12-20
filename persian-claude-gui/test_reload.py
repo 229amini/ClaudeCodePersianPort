@@ -244,8 +244,20 @@ def main() -> int:
             # The reload is also the load that carries a saved layout.
             if at == 2 and EDITION == "terminal":
                 write_probe(RAIL_SEED)
+            # pcg-998: on a busy machine (other gates running beside this one)
+            # the virtual-time budget can run out before the page's first
+            # requests to the resumed CLI come back, and the probe "never ran".
+            # A module error or a throw fails the retry the same way, so one
+            # retry for that message alone hides nothing real.
+            url = f"{base}/static/{PROBE.name}?t={token}"
             try:
-                m = measure(edge, f"{base}/static/{PROBE.name}?t={token}", 1280, 800)
+                try:
+                    m = measure(edge, url, 1280, 800)
+                except RuntimeError as err:
+                    if "never ran" not in str(err):
+                        raise
+                    print(f"  load {at}: the probe never ran; retrying once (pcg-998)")
+                    m = measure(edge, url, 1280, 800)
             except Exception as err:                  # noqa: BLE001
                 bad.append(f"load {at}: {err}")
                 continue
