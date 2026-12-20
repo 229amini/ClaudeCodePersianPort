@@ -176,6 +176,12 @@ def normalise(text: str) -> str:
 
 
 def main() -> int:
+    if EDITION != "terminal":
+        # commands.js and the v2 strings table exist only in static-terminal/ since the editions split
+        # (07d36ad); on the web edition this gate crashed instead of skipping.
+        print(f"SKIP - test_strings is a terminal-only gate (PCG_UI={EDITION}); "
+              "run it with PCG_UI unset or PCG_UI=terminal")
+        return 0
     strings_src = read(STATIC / "strings.fa.js")
     doc = read(STRINGS_DOC)
     index = read(STATIC / "index.html")

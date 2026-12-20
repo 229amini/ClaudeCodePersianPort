@@ -85,6 +85,12 @@ def strip_comments(src: str) -> str:
 
 
 def main() -> int:
+    if EDITION != "terminal":
+        # choice.js and the v2 dialogs exist only in static-terminal/ since the editions split
+        # (07d36ad); on the web edition this gate crashed instead of skipping.
+        print(f"SKIP - test_dialogs is a terminal-only gate (PCG_UI={EDITION}); "
+              "run it with PCG_UI unset or PCG_UI=terminal")
+        return 0
     html = read(STATIC / "index.html")
     css = read(STATIC / "style.css")
     chrome = read(JS / "chrome.js")
