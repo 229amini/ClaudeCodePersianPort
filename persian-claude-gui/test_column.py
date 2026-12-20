@@ -462,6 +462,14 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
 
 
 def main() -> int:
+    if EDITION != "terminal":
+        # pcg-cjm: what this gate drives (the paste chip, mirrored glyphs, the
+        # v2 key table and status stack) is the terminal edition's; the web
+        # edition was redrawn after the VS Code webview without them and is
+        # being phased out (bd memory web-edition-sunset).
+        print(f"SKIP - test_column is a terminal-only gate (PCG_UI={EDITION}); "
+              "run it with PCG_UI unset or PCG_UI=terminal")
+        return 0
     edge = find_edge()
     write_probe()
     try:
