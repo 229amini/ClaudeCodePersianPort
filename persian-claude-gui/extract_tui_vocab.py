@@ -192,8 +192,10 @@ def parse(data: bytes) -> dict:
     anchor = TABLE_ANCHOR.search(data)
     if not anchor:
         raise SystemExit(
-            "keybinding table not found. The bundle's shape changed; re-derive the anchor "
-            "before trusting wiki/tui-keys.md against this build."
+            "keybinding table not found. If this build is bytecode (2.1.340 on: action ids "
+            "such as chat:submit are present but no table literal), nothing here can read "
+            "it - test_tui_vocab.py runs its bytecode mode instead (wiki/tui-keys.md, "
+            "'What 2.1.340 moved'). Otherwise the bundle's shape changed; re-derive the anchor."
         )
 
     # Platform chords are declared in the ~1.5 KB preceding the table.

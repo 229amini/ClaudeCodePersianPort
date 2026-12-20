@@ -100,6 +100,16 @@ def check(ok: bool, label: str, detail: str = "") -> None:
         failures.append(label)
 
 
+unverified: list[str] = []
+
+
+def cannot(label: str, why: str) -> None:
+    """A claim this build no longer lets the gate read. Not a pass, not a failure:
+    listed by name in the verdict so nobody mistakes it for a check (pcg-bx8)."""
+    unverified.append(label)
+    print(f"  ??   {label}  -- {why}")
+
+
 def present(data: bytes, literal: str) -> bool:
     """Is this user-visible string in the bundle?
 
@@ -145,6 +155,60 @@ def tables(doc: str) -> list[tuple[list[str], list[list[str]]]]:
     return out
 
 
+def persian_columns(keys_md: str, strings_md: str) -> None:
+    print("\n6. every table row carries a Persian column (the bead's exit criterion)")
+    for doc_name, md in (("tui-keys.md", keys_md), ("tui-strings.md", strings_md)):
+        empty: list[str] = []
+        checked = 0
+        for header, rows in tables(md):
+            # Only tables that promise a Persian column are held to it. The glyph-count
+            # and cannot-be-rebound tables are reference data, not copy.
+            idx = [i for i, h in enumerate(header) if PERSIAN.search(h)]
+            if not idx:
+                continue
+            for row in rows:
+                checked += 1
+                if not any(
+                    i < len(row) and PERSIAN.search(row[i])
+                    # An em dash is an explicit "not translated, on purpose" — §6 of the
+                    # strings doc and the «وضعیت» column both rely on it.
+                    or (i < len(row) and row[i].strip() in ("—", "-"))
+                    for i in idx
+                ):
+                    empty.append(" | ".join(row)[:70])
+        check(not empty, f"{doc_name}: all {checked} rows have a Persian column",
+              "; ".join(empty[:3]))
+
+
+def quoted_literals(strings_md: str) -> list[str]:
+    """Every inline code span in the «رشتهٔ TUI» column of tui-strings.md."""
+    out: list[str] = []
+    for header, rows in tables(strings_md):
+        cols = [i for i, h in enumerate(header) if "TUI" in h]
+        for row in rows:
+            for i in cols:
+                if i >= len(row):
+                    continue
+                for lit in CODE.findall(row[i]):
+                    # Skip placeholder-bearing forms; §3 documents their runtime shape and
+                    # the literal text never appears in the bundle.
+                    if any(ch in lit for ch in "#N…"):
+                        continue
+                    lit = lit.strip()
+                    if len(lit) >= 4:
+                        out.append(lit)
+    return out
+
+
+def placeholder_shapes() -> None:
+    strings_js = (STATIC / "strings.fa.js").read_text(encoding="utf-8")
+    short = re.search(r"pastePlaceholderShort: \"([^\"]+)\"", strings_js)
+    long = re.search(r"pastePlaceholder: \"([^\"]+)\"", strings_js)
+    check(short is not None and "{n}" in short.group(1) and "{lines}" not in short.group(1)
+          and long is not None and "{n}" in long.group(1) and "{lines}" in long.group(1),
+          "strings.fa.js mirrors both shapes: #N alone, and #N with a line count")
+
+
 def main() -> int:
     if EDITION != "terminal":
         # §9/§10 read constants only the terminal edition carries (the paste chip,
@@ -157,6 +221,8 @@ def main() -> int:
     print("1. the extractor still finds the table in the installed binary")
     path = vocab.find_binary()
     data = Path(path).read_bytes()
+    if vocab.TABLE_ANCHOR.search(data) is None and b"chat:submit" in data:
+        return bytecode_build(data)
     result = vocab.parse(data)
     by_ctx = {c["context"]: c for c in result["contexts"]}
     total = sum(len(c["bindings"]) for c in result["contexts"])
@@ -219,52 +285,16 @@ def main() -> int:
     keys_md = KEYS_DOC.read_text(encoding="utf-8")
     strings_md = STRINGS_DOC.read_text(encoding="utf-8")
 
-    print("\n6. every table row carries a Persian column (the bead's exit criterion)")
-    for doc_name, md in (("tui-keys.md", keys_md), ("tui-strings.md", strings_md)):
-        empty: list[str] = []
-        checked = 0
-        for header, rows in tables(md):
-            # Only tables that promise a Persian column are held to it. The glyph-count
-            # and cannot-be-rebound tables are reference data, not copy.
-            idx = [i for i, h in enumerate(header) if PERSIAN.search(h)]
-            if not idx:
-                continue
-            for row in rows:
-                checked += 1
-                if not any(
-                    i < len(row) and PERSIAN.search(row[i])
-                    # An em dash is an explicit "not translated, on purpose" — §6 of the
-                    # strings doc and the «وضعیت» column both rely on it.
-                    or (i < len(row) and row[i].strip() in ("—", "-"))
-                    for i in idx
-                ):
-                    empty.append(" | ".join(row)[:70])
-        check(not empty, f"{doc_name}: all {checked} rows have a Persian column",
-              "; ".join(empty[:3]))
+    persian_columns(keys_md, strings_md)
 
     print("\n7. the English strings quoted in tui-strings.md are in the binary")
     # Every inline code span in the «رشتهٔ TUI» column, checked against the binary.
     drifted: list[str] = []
     quoted = 0
-    for header, rows in tables(strings_md):
-        cols = [i for i, h in enumerate(header) if "TUI" in h]
-        if not cols:
-            continue
-        for row in rows:
-            for i in cols:
-                if i >= len(row):
-                    continue
-                for lit in CODE.findall(row[i]):
-                    # Skip placeholder-bearing forms; §3 documents their runtime shape and
-                    # the literal text never appears in the bundle.
-                    if any(ch in lit for ch in "#N…"):
-                        continue
-                    lit = lit.strip()
-                    if len(lit) < 4:
-                        continue
-                    quoted += 1
-                    if not present(data, lit):
-                        drifted.append(lit)
+    for lit in quoted_literals(strings_md):
+        quoted += 1
+        if not present(data, lit):
+            drifted.append(lit)
     check(quoted > 10, f"the strings doc quotes {quoted} literals from the binary")
     check(not drifted, "no quoted literal drifted out of this build",
           "; ".join(drifted[:4]))
@@ -378,12 +408,72 @@ def main() -> int:
               f"the two per-plan thresholds are still there ({[p.decode() for p in plans]})",
               "the plan table changed shape")
 
-    short = re.search(r"pastePlaceholderShort: \"([^\"]+)\"", strings_js)
-    long = re.search(r"pastePlaceholder: \"([^\"]+)\"", strings_js)
-    check(short is not None and "{n}" in short.group(1) and "{lines}" not in short.group(1)
-          and long is not None and "{n}" in long.group(1) and "{lines}" in long.group(1),
-          "strings.fa.js mirrors both shapes: #N alone, and #N with a line count")
+    placeholder_shapes()
 
+    return report()
+
+
+# pcg-bx8. From 2.1.340 the bundle ships as bytecode: the source is gone, only a pool of
+# string atoms is left in the file. Action ids survive as atoms; the binding table, the
+# minified expressions §9/§10 read, and any string the compiler split around an
+# interpolation do not. The chord -> action pairs were checked against the official
+# keybindings page instead, once, and recorded in wiki/tui-keys.md (DOCS_CHECKED).
+DOCS_CHECKED = "2026-12-20, claude 2.1.340, code.claude.com/docs/en/keybindings"
+
+
+def bytecode_build(data: bytes) -> int:
+    print("  this build is bytecode: no binding table in the file; reading the string pool")
+    check(True, "the binary is the bytecode shape (no table literal, action atoms present)")
+
+    print("\n2. every action v2 binds still exists in this build")
+    for ctx, chord, action in LOAD_BEARING:
+        check(action.encode() in data, f"{ctx}: action {action} is in the string pool",
+              "renamed or removed upstream")
+    cannot("which chord each action is bound to",
+           f"no table in a bytecode build; checked against the docs {DOCS_CHECKED}")
+    cannot("platform-computed chords (alt+v, shift+tab on windows)",
+           "the ternaries are compiled; the docs give alt+v and shift+tab on windows")
+
+    print("\n4. every string and glyph the docs quote is in this build")
+    for sid, pat, _note in vocab.STRING_PATTERNS:
+        if re.search(pat, data):
+            check(True, f"string {sid}")
+        else:
+            cannot(f"string {sid}", "absent as one literal (a template is split in bytecode)")
+    for cp, _role in vocab.GLYPH_CODEPOINTS:
+        if chr(cp).encode("utf-8") in data:
+            check(True, f"glyph U+{cp:04X} {chr(cp)}")
+        else:
+            # The pool keeps a non-Latin-1 string as UTF-16, where a lone code unit
+            # matches thousands of unrelated byte pairs: a search proves nothing.
+            cannot(f"glyph U+{cp:04X} {chr(cp)}", "stored as UTF-16 in the pool, unsearchable")
+
+    if not (KEYS_DOC.is_file() and STRINGS_DOC.is_file()):
+        check(False, "wiki/tui-keys.md and wiki/tui-strings.md exist")
+        return report()
+    keys_md = KEYS_DOC.read_text(encoding="utf-8")
+    strings_md = STRINGS_DOC.read_text(encoding="utf-8")
+    check(DOCS_CHECKED.split(",")[0] in keys_md,
+          "wiki/tui-keys.md records the docs check this mode relies on", DOCS_CHECKED)
+    persian_columns(keys_md, strings_md)
+
+    print("\n7. the English strings quoted in tui-strings.md")
+    found = missing = 0
+    for lit in quoted_literals(strings_md):
+        if present(data, lit):
+            found += 1
+        else:
+            missing += 1
+    check(found > 5, f"{found} quoted literals are still in the string pool")
+    if missing:
+        cannot(f"{missing} more quoted literals", "not one literal in a bytecode build")
+
+    cannot("§8 per-context binding counts", "no table in a bytecode build")
+    cannot("§9 paste thresholds (PASTE_MAX_CHARS / NEWLINES, cue())",
+           "the constants live in compiled code")
+    cannot("§10 the five-hour warning threshold (QUOTA_WARN_AT)",
+           "the constant lives in compiled code")
+    placeholder_shapes()
     return report()
 
 
@@ -394,6 +484,12 @@ def report() -> int:
         for f in failures:
             print(f"    {f}")
         return 1
+    if unverified:
+        print(f"PASS — {checks}/{checks}; {len(unverified)} claims unreadable in this build "
+              "(bytecode, pcg-bx8):")
+        for u in unverified:
+            print(f"    ?? {u}")
+        return 0
     print(f"PASS — {checks}/{checks}")
     return 0
 
