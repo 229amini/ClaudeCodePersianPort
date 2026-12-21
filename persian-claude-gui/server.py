@@ -62,7 +62,7 @@ COOKIE_NAME = "pcg_token"
 # shape so the gates' `EDITIONS[EDITION]` still reads, and "web" -- what an old
 # shortcut, a Linux unit or a PCG_UI=web run still asks for -- serves it too.
 EDITIONS = {
-    "terminal": ("static-terminal", "کلاد فارسی — ترمینال",  "0.17.1"),
+    "terminal": ("static-terminal", "کلاد فارسی",  "1.18.0"),
 }
 EDITION_ALIASES = {"web": "terminal"}
 

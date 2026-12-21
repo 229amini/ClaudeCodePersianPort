@@ -185,7 +185,7 @@ if [ "$DESKTOP" = 1 ]; then
 [Desktop Entry]
 Type=Application
 Name=Persian Claude
-Name[fa]=کلاد فارسی — ترمینال
+Name[fa]=کلاد فارسی
 Exec=$PY $DEST/server.py --ui terminal --quiet --cwd $HOME
 Icon=$DEST/assets/icon.ico
 Terminal=false

@@ -9,7 +9,7 @@ window.FA = {
   /* Product name. «کلاد» is the transliteration used everywhere in the UI —
      never «کلود», and never Anthropic's mark: this is an independent front-end
      (REWORK-PLAN.md "Two judgment calls", option b). */
-  appName: "کلاد فارسی — ترمینال",
+  appName: "کلاد فارسی",
 
   stopped: "متوقف شد",
   // The five-hour usage wall (render.js resumeRow, server.py AUTO_RESUME_*).
@@ -642,7 +642,7 @@ window.FA = {
      its four action cards and their strings are gone. What the terminal
      prints is its own name, its version, the folder, and the three hints it
      keeps under an empty prompt. */
-  welcomeTitle: "خوش آمدید به کلاد فارسی — ترمینال",
+  welcomeTitle: "خوش آمدید به کلاد فارسی",
   welcomeCwd: "پوشه:",
   welcomeNoProject: "هنوز پروژه‌ای باز نیست",
   welTipCommands: "برای فرمان‌ها",
