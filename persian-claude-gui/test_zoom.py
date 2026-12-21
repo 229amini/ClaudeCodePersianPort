@@ -28,9 +28,9 @@ sys.path.insert(0, str(HERE))
 
 from test_layout import boot_server, find_edge, hold_sse, measure  # noqa: E402
 
-from server import EDITIONS  # noqa: E402
+from server import EDITIONS, edition_of  # noqa: E402
 
-EDITION = os.environ.get("PCG_UI", "terminal")
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 PROBE = STATIC / "_zoom_probe.html"
 
@@ -143,9 +143,6 @@ def checks(native: dict, css: dict) -> list[tuple[str, bool, str]]:
 
 
 def main() -> int:
-    if EDITION != "terminal":
-        print("SKIP - app zoom is the terminal edition's")
-        return 0
     edge = find_edge()
     write_probe()
     try:

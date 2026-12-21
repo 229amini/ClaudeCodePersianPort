@@ -28,11 +28,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from server import EDITIONS  # noqa: E402
+from server import EDITIONS, edition_of  # noqa: E402
 
-# The edition decides which UI folder this gate reads. PCG_UI picks it;
-# the table itself lives in server.py and is never duplicated.
-EDITION = os.environ.get("PCG_UI", "web")
+# One edition since the web edition was retired (2026-12-21); PCG_UI=web maps
+# to it. The table itself lives in server.py and is never duplicated.
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 PROBE = STATIC / "_layout_probe.html"
 # The PC's own APPDATA at import. A gate that swaps in a throwaway one
@@ -52,50 +52,13 @@ EDGE_CANDIDATES = (
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
 )
 
-# The same measurement, two shells. The web edition's home state is a greeting
-# with a chip row and a posture popup hanging off it; the terminal edition's is
-# a welcome box whose pickers are numbered lists opened from the keyboard. Only
-# the selectors and the counts differ - every assertion below is shared.
+# The shell's selectors and counts, keyed by edition (one since the web edition
+# was retired, 2026-12-21): a welcome box whose pickers are numbered lists
+# opened from the keyboard.
 #
 # Boxes that are supposed to hold more than fits, so scrollWidth > clientWidth
 # is their job rather than a defect.
 SHELL = {
-    "web": dict(
-        scrollers=("log", "side-scroll", "table-wrap", "menu-popup", "slash-popup",
-                   "tool-output", "diff", "attachments", "ag-log"),
-        home_sel=".greeting", home_name="greeting",
-        # The posture menu: the widest picker, hanging off the last chip of the
-        # row, which is what made it the one that came back 201px wide. Since
-        # 2026-10-08 it is a bar.js popover (the terminal edition's and the VS
-        # Code extension's shape), so its rows are the popover's own.
-        open_menu='document.querySelector(".posture-chip").click();',
-        # The four postures; the foot rows (the response style, the audit count)
-        # are not choices of this list.
-        menu_id=".bar-pop", row_sel=":scope > .bar-row:not(.bar-foot)", menu_name="posture menu",
-        # At least 7 visible: attach + commands + mode + model + cache + ring + send
-        # (2026-10-08: the folder, style and audit chips left the bar).
-        chips=7, chip_row=".comp-row", rows=4, drawer_test="",
-        # MA4-T2: the same window with four columns in it. The picker is opened
-        # again after the split, through the chip the user presses, because
-        # positionMenu() measures against the CELL and a menu positioned at one
-        # column's width is not a measurement of a quarter of it.
-        split4=(
-            'if (innerWidth > 1000 && APP.setSplit(4)) {'
-            '  await sleep(300);'
-            '  const cRoot = APP.cells[0].root;'
-            '  document.querySelector(".bar-pop")?.hidePopover?.();'
-            '  await sleep(60);'
-            '  cRoot.querySelector(".posture-chip").click();'
-            '  await sleep(200);'
-            '  const m4 = document.querySelector(".bar-pop");'
-            '  const rows4 = [...m4.querySelectorAll(":scope > .bar-row:not(.bar-foot)")];'
-            '  split4 = {cells: document.querySelectorAll("#grid .cell").length,'
-            '            cell: box(cRoot), comp: box(cRoot.querySelector(".comp-box")),'
-            '            menu: box(m4), rows: rows4.length,'
-            '            squashed: rows4.filter((r) => r.scrollHeight > r.clientHeight + 1)'
-            '                           .length,'
-            '            clipped: clipped()};'
-            '}')),
     "terminal": dict(
         scrollers=("log", "side-scroll", "table-wrap", "picker", "perm", "slash-popup",
                    "tool-output", "diff", "attachments", "ag-log"),
@@ -442,9 +405,8 @@ def boot_server(cwd: Path | None = None, edition: str | None = None) -> tuple[su
     fourth page hung and the first three never did.
 
     `cwd` and `edition` default to this module's own (HERE.parent / the
-    PCG_UI-derived EDITION) - pass them explicitly when a caller's default
-    edition differs (test_column.py/test_keys.py/test_shell.py default to
-    "terminal") or it boots a throwaway project dir (test_reload.py).
+    PCG_UI-derived EDITION) - pass them explicitly when a caller boots a
+    throwaway project dir (test_reload.py).
     """
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     # A saved server tab restored into a harness page opened a REAL ssh tunnel
@@ -554,7 +516,7 @@ def main() -> int:
                     failures.append(f"{where}: {name} is above the window (y={rect['y']})")
             if m["clipped"]:
                 failures.append(f"{where}: content wider than its box - {m['clipped'][:4]}")
-            # Web home state: the folder line and the suggestions sit on the
+            # Home state: the folder line and the suggestions sit on the
             # prompt's own column, edge for edge (drifted 8px off it in a narrow
             # cell, 2026-10-09).
             box_ = m["compBox"]
@@ -592,7 +554,7 @@ def main() -> int:
             # in the row, field second) rather than by class, so a mark that
             # stopped being drawn fails the count check above instead of
             # silently passing this one.
-            if EDITION == "terminal" and len(m["chips"]) >= 2:
+            if len(m["chips"]) >= 2:
                 mark, field = m["chips"][0], m["chips"][1]
                 if mark["x"] < field["x"] + field["w"] - 1:
                     failures.append(f"{where}: the prompt mark is not at the RTL start of "
@@ -641,7 +603,7 @@ def main() -> int:
             # BridgeMind port P1: both are cards on a
             # ground now, so each sits one gutter (--gap, 8px) in from its edge -
             # still an exact position, not a looser one.
-            if EDITION == "terminal" and (width, height) == SIZES[0]:
+            if (width, height) == SIZES[0]:
                 side, stage = m["sidebar"], m["stage"]
                 # The count at the row's end, not 60px in from it: the row's own
                 # padding is the only space allowed there at rest.
@@ -754,7 +716,7 @@ def main() -> int:
             # 4-up must leave the sidebar where the user put it; the toggle
             # collapses it to a rail on which every affordance still has a box
             # inside the window, and the toggle opens it again.
-            if EDITION == "terminal" and (width, height) == SIZES[0]:
+            if (width, height) == SIZES[0]:
                 r = m.get("rail")
                 if not r:
                     failures.append(f"{where}: the rail pass did not run")

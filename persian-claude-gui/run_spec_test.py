@@ -1,7 +1,7 @@
 """Run the spec-test harness headlessly and print its verdict.
 
 The rendering gate (claude-persian-rtl-spec.md test cases) lives in
-static/spec-test.html and only means anything inside a real browser engine —
+static-terminal/spec-test.html and only means anything inside a real browser engine —
 it asserts *computed* styles, so there is no DOM-library substitute. Until now
 it was a manual step: start the server, copy the token, open the page, read the
 bar. Three things made that a trap:
@@ -34,12 +34,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(HERE))
-from server import EDITIONS  # noqa: E402
+from server import EDITIONS, edition_of  # noqa: E402
 from test_layout import boot_server, find_edge  # noqa: E402
 
-# The edition decides which UI folder this gate reads. PCG_UI picks it;
-# the table itself lives in server.py and is never duplicated.
-EDITION = os.environ.get("PCG_UI", "web")
+# One edition since the web edition was retired (2026-12-21); PCG_UI=web maps
+# to it. The table itself lives in server.py and is never duplicated.
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 
 

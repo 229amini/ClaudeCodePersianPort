@@ -1,4 +1,4 @@
-r"""Message marks gate, BOTH editions.
+r"""Message marks gate (one edition since the web edition was retired, 2026-12-21).
 
 The user's request, 2026-09-29, after claude.ai/code: under each message on
 hover, copy / pin / when it was said; a rail of the pinned messages at the top
@@ -6,7 +6,6 @@ of the transcript that jumps to them; and at the end of a turn one card for the
 files it edited. What can go wrong is quiet, so each check follows a click to
 what it changes:
 
-  - js/marks.js is byte-identical in both editions;
   - a message carries its own uuid and says «۹ دقیقهٔ پیش» from its OWN
     timestamp — and none of that chrome is in its textContent (/export, the
     loop fold and the spec cases read it);
@@ -26,7 +25,7 @@ what it changes:
 
 Free: no CLI, no login. Every route is stubbed inside the page.
 
-    python persian-claude-gui\test_marks.py            both editions
+    python persian-claude-gui\test_marks.py
 """
 
 from __future__ import annotations
@@ -41,7 +40,7 @@ sys.path.insert(0, str(HERE))
 
 from test_layout import boot_server, find_edge, hold_sse, measure  # noqa: E402
 
-from server import EDITIONS  # noqa: E402
+from server import EDITIONS, edition_of  # noqa: E402
 
 PROBE_NAME = "_marks_probe.html"
 
@@ -367,12 +366,7 @@ def run(edition: str, edge: str) -> list[tuple[str, bool, str]]:
 
 def main() -> int:
     edge = find_edge()
-    a = (HERE / "static" / "js" / "marks.js").read_bytes()
-    b = (HERE / "static-terminal" / "js" / "marks.js").read_bytes()
-    results = [("js/marks.js is the same file in both editions", a == b, "")]
-    wanted = os.environ.get("PCG_UI")
-    for edition in ([wanted] if wanted else ["terminal", "web"]):
-        results += [(f"[{edition}] {n}", ok, d) for n, ok, d in run(edition, edge)]
+    results = run(edition_of(os.environ.get("PCG_UI")), edge)
     for name, ok, detail in results:
         print(f"  {'OK  ' if ok else 'FAIL'} {name}" + (f"  -- {detail}" if detail else ""))
     passed = sum(1 for _, ok, _ in results if ok)

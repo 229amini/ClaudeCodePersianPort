@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-EDITION = sys.argv[1] if len(sys.argv) > 1 else "terminal"
+EDITION = "terminal"   # the only edition since the web one was retired (2026-12-21)
 os.environ["PCG_UI"] = EDITION
 OUT = Path(tempfile.gettempdir()) / "pcg-perm-panes" / EDITION
 OUT.mkdir(parents=True, exist_ok=True)

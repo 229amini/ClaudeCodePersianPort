@@ -243,6 +243,8 @@ let dragged = null;
 
 function paintOpenTabs() {
   if (!ui.openTabs) return;   // spec-test.html has no sidebar
+  // Whatever changed a row's state changed the «اولویت» view's too (notices.js).
+  queueMicrotask(() => document.dispatchEvent(new Event("pcg:tabs")));
   ui.openTabs.replaceChildren();
   const any = openTabs.length > 0;
   ui.openTabs.hidden = !any;
@@ -906,11 +908,12 @@ function viewMenuItems() {
 /* Alt+J: the next open conversation that is waiting on a person - the one
    question a window with six conversations must answer in one key. Cycles, so
    pressing it again moves on to the next one waiting. */
-/* Every open conversation's state, in the sidebar's order, for the Activity
-   panel (notices.js): the same four words the rows wear, from the same
+/* Every open conversation's state, in the sidebar's order, for the sidebar's
+   «اولویت» view (notices.js): the same four words the rows wear, from the same
    tabStatus() - no second bookkeeping. */
 export function openTabStates() {
-  return openTabs.map((t) => ({ tab: t.tab, status: tabStatus(t.tab) }));
+  return openTabs.map((t) => ({ tab: t.tab, status: tabStatus(t.tab), cwd: t.cwd || "",
+                                project: t.cwd ? displayName(t.cwd) : "" }));
 }
 
 export function nextWaiting() {

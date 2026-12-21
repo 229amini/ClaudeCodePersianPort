@@ -62,7 +62,7 @@ body = received[0]["body"] if received else {}
 check(set(body) == {"id", "v", "ed", "os", "mode"}, f"exactly five fields {sorted(body)}")
 check(re.fullmatch(r"[0-9a-f]{32}", str(body.get("id"))) is not None, "the id is 32 random hex digits")
 check(re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", str(body.get("v"))) is not None
-      and body.get("ed") in ("web", "terminal") and body.get("os") in ("windows", "linux", "mac", "other")
+      and body.get("ed") == "terminal" and body.get("os") in ("windows", "linux", "mac", "other")
       and body.get("mode") == "window", "every field is in the Worker's allowed set")
 check(received and received[0]["ua"] == "persian-claude-heartbeat", "a generic client name, nothing personal")
 blob = json.dumps(body).lower()

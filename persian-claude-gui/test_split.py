@@ -1,10 +1,7 @@
 """Split gate (MA3-T2 / MA4-T2): does the window still work with 2 or 4 columns?
 
-BOTH EDITIONS, one file. The grid, the focus rules, the parking and the routing
-are the same design in each; what differs is the markup a picker is drawn with
-and, in the web edition, that the layout is a control you can press rather than
-a command you type. `PCG_UI` picks the edition exactly as test_layout.py does -
-unset is the web edition, `PCG_UI=terminal` is the other one.
+One edition since the web edition was retired (2026-12-21); `PCG_UI` is read
+exactly as test_layout.py reads it, and PCG_UI=web maps to the same edition.
 
 The shell used to be one cell wide, and every id in it was unique because there
 was one of everything. `/split 4` stamps four copies of the same markup out of
@@ -20,8 +17,7 @@ script appended, and it is deleted again on the way out — the same constructio
 test_layout.py uses, whose measure()/hold_sse() this file imports rather than
 copying.
 
-    python persian-claude-gui\\test_split.py                      (web)
-    set PCG_UI=terminal && python persian-claude-gui\\test_split.py    (terminal)
+    python persian-claude-gui\\test_split.py
 
 It also prints the stream measurement MA3's design asked for (known risk 2):
 routing an event for a tab that is NOT the focused one goes through
@@ -41,12 +37,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from server import EDITIONS                        # noqa: E402
+from server import EDITIONS, edition_of                        # noqa: E402
 from test_layout import boot_server, find_edge, hold_sse, measure  # noqa: E402
 
+# One edition since the web edition was retired (2026-12-21); PCG_UI=web maps to it.
 # The edition decides which UI folder this gate reads. PCG_UI picks it; the
 # table itself lives in server.py and is never duplicated.
-EDITION = os.environ.get("PCG_UI", "web")
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 PROBE = STATIC / "_split_probe.html"
 
@@ -92,35 +89,16 @@ LONG = 60
 # The transcript's share of its own column, in percent, below which the column
 # is not showing a conversation any more - it is showing chrome with one or two
 # clipped lines wedged between the pieces (defect 3).
-# PER EDITION, and only since TERMINAL-REDESIGN.md §2.4/§8: Phase 2's one-row
-# identity bar, the prompt's tighter padding in a short column and the re-led
-# status stack measure 64% at 1000x700 and 65% at 1052x711 in the TERMINAL
-# edition (from 58/59), so its bar goes 40 -> 60 - a bar with room in it rather
-# than the measurement itself. Nothing was hidden to get there: the "holds more
-# than it shows" assertion below is unchanged and still passes. The web edition
-# is untouched by that pass (it measures 53/54%) and keeps the 40 it had.
-LOG_SHARE = {"terminal": 60, "web": 40}[EDITION]
+# Since TERMINAL-REDESIGN.md §2.4/§8: Phase 2's one-row identity bar, the
+# prompt's tighter padding in a short column and the re-led status stack measure
+# 64% at 1000x700 and 65% at 1052x711 (from 58/59), so the bar went 40 -> 60 - a
+# bar with room in it rather than the measurement itself. Nothing was hidden to
+# get there: the "holds more than it shows" assertion below still passes.
+LOG_SHARE = 60
 
-# The same measurement, two shells. The v2.4 terminal draws its pickers as
-# numbered <dialog class="picker"> lists opened from the keyboard; the web
-# edition draws them as a .menu-popup hanging off a composer chip. Only the
-# selectors and the two verbs differ - every assertion below is shared.
+# The shell's selectors, keyed by edition: pickers are numbered
+# <dialog class="picker"> lists opened from the keyboard.
 SHELL = {
-    "web": dict(
-        # No status line under the composer since 2026-10-08.
-        parts=["log", "perm", "menu-popup", "composer"],
-        # The posture menu is a bar.js popover since 2026-10-08: top layer,
-        # placed against its chip and the window, found in the document.
-        # Through the chip the user presses, not a back door: positionMenu()
-        # measures against the CELL, and that is the code under test.
-        open_menu=('const openMenu = (cell) => {'
-                   '  cell.controls.setPostureState("ask", 0);'
-                   '  cell.root.querySelector(".posture-chip").click();'
-                   '};'
-                   'const closeMenu = () => document.querySelector(".bar-pop")?.hidePopover?.();'
-                   'const menuOpen = () => !!document.querySelector(".bar-pop");'
-                   'const menuBox = () => document.querySelector(".bar-pop");'),
-        menu_name="posture menu"),
     "terminal": dict(
         parts=["log", "perm", "picker", "composer", "statusline"],
         open_menu=('const openMenu = (cell) => cell.controls.openPosturePicker();'
@@ -133,11 +111,9 @@ SHELL = {
 SH = SHELL[EDITION]
 
 # What check() asserts per window size. Named so the PASS line cannot drift from
-# the acceptance bar the MA3 design set (>= 12). BOTH editions now have a visible
-# split control, so the two checks it brings with it are
-# no longer web-only.
-# Terminal: the two split-control checks became three grid checks (§D6).
-CHECKS = 24 if EDITION == "web" else 25
+# the acceptance bar the MA3 design set (>= 12). The two split-control checks
+# became three grid checks (§D6).
+CHECKS = 25
 
 # MA5: what the two extra page loads at the foot of main() assert about the
 # layout coming back after a reload. Their own loads, not the size loop's: a
@@ -301,8 +277,8 @@ async function layoutCase(which) {
     // Four columns, three conversations in them, one of which the server does
     // not list any more - and none of them in the column today's auto-pick
     // would have used.
-    // `rows`/`rowH` are the terminal edition's divider positions (§D6): the
-    // first row split 3:1. The web edition's grid ignores both keys.
+    // `rows`/`rowH` are the divider positions (§D6): the
+    // first row split 3:1.
     sessionStorage.setItem("pcg.layout", JSON.stringify(
       {split: 4, cells: ["t2", "t-gone", "t4", "t1"], rows: [[3, 1], [1, 1]], rowH: [1, 1]}));
     APP.applyTabs({tabs: TABS, active: "t1"});
@@ -472,7 +448,7 @@ async function layoutCase(which) {
      bead was reported in. */
   out.slBox = CELLS().map((r) => {
     const sl = r.querySelector(".statusline");
-    if (!sl) return {x: 0, y: 0, w: 0, h: 0, scroll: 0, rows: 0};   // web, since 2026-10-08
+    if (!sl) return {x: 0, y: 0, w: 0, h: 0, scroll: 0, rows: 0};
     return {...box(sl), scroll: sl.scrollHeight,
             rows: Math.round(sl.scrollHeight / (parseFloat(getComputedStyle(sl).lineHeight) || 1))};
   });
@@ -710,7 +686,7 @@ async function layoutCase(which) {
   }
   place4();                                        // what the blocks below measure
   await sleep(200);
-%WEBONLY%
+%GRID%
   document.getElementById("probe-out").textContent =
     "PROBE" + JSON.stringify(out) + "ENDPROBE";
  } catch (err) {
@@ -722,32 +698,8 @@ async function layoutCase(which) {
 """
 
 
-WEB_ONLY_JS = """
-  /* --- the LEFT-most column's picker (web edition) --------------------------
-     positionMenu() writes a PHYSICAL `right` on a shrink-to-fit popup, and the
-     offset that lines it up with its chip is also what subtracts from its
-     width - the 2026-08-23 defect. dir=rtl puts cell «۱» top-RIGHT, so the
-     left-most column is the one with the least room on that side, and the
-     bottom-left one also opens its menu upward over the column above it.
-     Every box of it has to be inside its own cell. */
-  const rowCells = CELLS();
-  const xs = rowCells.map((r) => Math.round(r.getBoundingClientRect().left));
-  const leftAt = xs.lastIndexOf(Math.min(...xs));
-  openMenu(APP.cells[leftAt]);
-  await sleep(250);
-  const leftMenu = menuBox(APP.cells[leftAt]);
-  out.leftMenu = {at: leftAt, open: menuOpen(APP.cells[leftAt]),
-                  cell: box(rowCells[leftAt]),
-                  menu: leftMenu ? box(leftMenu) : null,
-                  spill: fitOne(rowCells[leftAt])};
-  closeMenu(APP.cells[leftAt]);
-  await sleep(120);
-
-"""
-
-
 GRID_JS = """
-  /* --- BRIDGEMIND-PORT.md §D6: the grid that fits N (terminal edition) -----
+  /* --- BRIDGEMIND-PORT.md §D6: the grid that fits N --------------------
      Three panes are two on top and one full-width below; Alt+arrow moves by
      GEOMETRY (the pane past this one's edge, nearest first); a divider drag
      moves exactly the two panes it sits between. */
@@ -795,40 +747,6 @@ GRID_JS = """
 """
 
 
-SEG_JS = """
-  /* --- the sidebar's segmented control (both editions) ---------------------
-     How many conversations are on screen is a fact about this WINDOW. The
-     server has no concept of the grid, so pressing a segment may only move
-     `data-split` and the cells - the one request it is still allowed to make
-     is the /api/tab/activate that follows the keyboard, exactly as a click
-     inside a column does. */
-  posts.length = 0;
-  const seg = document.getElementById("split-seg");
-  const segBtns = [...(seg ? seg.children : [])];
-  out.seg = {labels: segBtns.map((b) => b.textContent.trim())};
-  // From ONE pane: the column «۲» adds must take an open conversation that is
-  // not on screen, not stay blank (reported 2026-10-15).
-  seg.querySelector('[data-split="1"]').click();
-  await sleep(250);
-  seg.querySelector('[data-split="2"]').click();
-  await sleep(250);
-  out.seg.two = {split: document.getElementById("grid").dataset.split,
-                 cells: CELLS().length,
-                 filled: CELLS().length - [...CELLS()].filter((c) =>
-                   !TABS.some((t) => APP.cellOf(t.tab)?.root === c)).length,
-                 pressed: segBtns.map((b) => b.getAttribute("aria-pressed")),
-                 sidebar: [...document.querySelectorAll("#open-tabs .tab-row")]
-                            .map((r) => r.dataset.tab)};
-  seg.querySelector('[data-split="4"]').click();
-  await sleep(300);
-  out.seg.four = {split: document.getElementById("grid").dataset.split,
-                  cells: CELLS().length,
-                  pressed: segBtns.map((b) => b.getAttribute("aria-pressed"))};
-  out.seg.posts = posts.map((one) => ({path: one.path,
-                                       keys: Object.keys(one.body || {})}));
-"""
-
-
 def write_probe() -> None:
     """The probe page IS index.html - anything else would drift away from it."""
     page = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -840,8 +758,7 @@ def write_probe() -> None:
     script = (PROBE_JS.replace("%N%", str(DELTAS)).replace("%LONG%", str(LONG))
               .replace("%PARTS%", json.dumps(SH["parts"]))
               .replace("%OPENMENU%", SH["open_menu"])
-              .replace("%WEBONLY%",
-                       (WEB_ONLY_JS + SEG_JS) if EDITION == "web" else GRID_JS))
+              .replace("%GRID%", GRID_JS))
     PROBE.write_text(page.replace("</body>", script + "\n</body>", 1), encoding="utf-8")
 
 
@@ -943,18 +860,12 @@ def check(m: dict, where: str, bad: list[str], tight: bool = False,
                 say(f"the status stack of cell {at} is {sl['h']}px tall "
                     f"({sl['rows']} rows, cap {STATUS_CAP}) - a resumed session's "
                     "fields wrap and the transcript pays for every row")
-            # The web edition keeps the 2026-09-08 rule: nothing hidden, the
-            # stack scrolls, so it must hold more than it shows.
-            elif EDITION == "web" and sl["h"] and sl["scroll"] <= sl["h"] + 2:
-                say(f"the status stack of cell {at} holds {sl['scroll']}px in "
-                    f"{sl['h']}px of box - it fits, so a field was dropped to "
-                    "make it fit rather than scrolled to")
-            # BRIDGEMIND-PORT.md §D5 reversed that rule for the TERMINAL edition
-            # on purpose: its status line is the machine's own line plus ONE
+            # BRIDGEMIND-PORT.md §D5 reversed the 2026-09-08 "holds more than
+            # it shows" rule on purpose: the status line is the machine's own line plus ONE
             # state line, and every fact that left it has a home in /status
             # (asserted in test_shell.py). What stays a defect there is that
             # line wrapping - the column would pay for it.
-            elif EDITION != "web" and sl["rows"] > 2:
+            elif sl["rows"] > 2:
                 say(f"the status line of cell {at} runs to {sl['rows']} rows - "
                     "the state line wrapped instead of giving up characters")
 
@@ -984,109 +895,49 @@ def check(m: dict, where: str, bad: list[str], tight: bool = False,
                     "off a popup that is still display:none, so the write never "
                     "happens and the CSS cap is the only one there is")
 
-    # 5c. MA4-T2, web only: the picker opened in the LEFT-most column, which is
-    #     the one positionMenu() has the least slack in - and the whole of the
-    #     2026-08-23 report was a menu that squeezed itself into a column.
-    if EDITION == "web" and not tight:
-        left = m["leftMenu"]
-        if not left["open"] or not left["menu"]:
-            say(f"the {SH['menu_name']} did not open in the left-most column "
-                f"(cell index {left['at']})")
-        else:
-            # Since 2026-10-08 the posture menu is a bar.js popover: top layer,
-            # placed against its chip and clamped to the WINDOW, as the terminal
-            # edition's and the VS Code extension's are. It may lie over the
-            # next column; it must not leave the window or be squeezed.
-            menu = left["menu"]
-            vw, vh = size
-            if (menu["x"] < 0 or menu["x"] + menu["w"] > vw + 1
-                    or menu["y"] < 0 or menu["y"] + menu["h"] > vh + 1):
-                say(f"the {SH['menu_name']} opened in the left-most column is "
-                    f"off the window ({menu} in {vw}x{vh})")
-            if menu["w"] < 240:
-                say(f"the {SH['menu_name']} opened in the left-most column is "
-                    f"squeezed to {menu['w']}px")
-            if left["spill"]["n"]:
-                say(f"with that menu open {left['spill']['n']} boxes are drawn "
-                    f"outside the left-most column (worst "
-                    f"{left['spill']['worst']['sel']} {left['spill']['worst']['out']}px "
-                    f"past the {left['spill']['worst']['side']})")
-    # 5d. THE SPLIT CONTROL, both editions. The web edition draws it in the
-    #     window bar and the terminal edition in the sidebar (§3), but it is
-    #     one control saying one thing: it moves the grid and tells the server
-    #     nothing about it. The terminal edition reached the grid through
-    #     `/split` alone until 2026-09-10, which is a layout a reader who never
-    #     types a command could not find.
-    if not tight and EDITION == "web":
-        seg = m["seg"]
-        if seg["labels"] != ["\u06f1", "\u06f2", "\u06f4"]:
-            say(f"the split control reads {seg['labels']}, not the three "
-                "Persian digits")
-        for want, got in ((2, seg["two"]), (4, seg["four"])):
-            if got["split"] != str(want) or got["cells"] != want:
-                say(f"pressing «{want}» left data-split={got['split']!r} with "
-                    f"{got['cells']} cells")
-            pressed = [b == "true" for b in got["pressed"]]
-            if pressed != [want == 1, want == 2, want == 4]:
-                say(f"pressing «{want}» marked {got['pressed']} pressed")
-        if seg["two"]["filled"] != 2:
-            say(f"«۱» then «۲» with four conversations open left "
-                f"{2 - seg['two']['filled']} column(s) blank - the added column "
-                "must take an open conversation not on screen")
-        if sorted(seg["two"]["sidebar"]) != ["t1", "t2", "t3", "t4"]:
-            say("pressing «2» dropped a conversation from the sidebar: "
-                f"{seg['two']['sidebar']}")
-        stray = [one for one in seg["posts"]
-                 if one["path"] != "/api/tab/activate"
-                 or "split" in one["keys"] or "layout" in one["keys"]]
-        if stray:
-            say(f"the split control sent the server {stray[:3]} - the grid is "
-                "this window's business and the server has no concept of it")
-
-    # 5e. BRIDGEMIND-PORT.md §D6, terminal edition: the segmented control is
+    # 5e. BRIDGEMIND-PORT.md §D6: the segmented control is
     #     gone; the grid fits N and is driven by geometry and dividers.
-    if EDITION == "terminal":
-        g = m["panes"]
-        # Two shapes are right for three panes, and layoutFor() picks by the
-        # window: 2 + 1 (the third full-width) where there is height, one row
-        # of three where the window is wide and short (1242x622 scores them
-        # 255 against 256). Anything else is wrong, and each shape has its own
-        # consequence to check.
-        b = g["boxes3"]
-        if g["rows3"] == [2, 1]:
-            if not b[2]["w"] > 1.8 * b[0]["w"]:
-                say(f"the third pane is {b[2]['w']}px wide against {b[0]['w']}px - "
-                    "the last row should take the full width")
-        elif g["rows3"] == [3]:
-            if max(x["w"] for x in b) - min(x["w"] for x in b) > 2:
-                say(f"one row of three panes is not three equal widths: {[x['w'] for x in b]}")
-        else:
-            say(f"/split 3 drew rows {g['rows3']}, neither 2+1 nor one row of three")
-        want_down = 2 if g["rows3"] == [2, 1] else 1
-        if g["left"] != 1 or g["down"] != want_down:
-            say(f"Alt+Left from pane 1 reached {g['left']} and Alt+Down then reached "
-                f"{g['down']} (want 1, then {want_down}) - nearest-pane goes by geometry")
-        d = g["drag"]
-        if (abs((d["after"][1] - d["before"][1]) - 80) > 6
-                or abs((d["before"][0] - d["after"][0]) - 80) > 6):
-            say(f"dragging the divider 80px right moved the panes {d['before']} -> "
-                f"{d['after']} - the left pane should grow by 80 and the right shrink")
-        # ↕: one row has nothing to grow into, so the button is not drawn.
-        v = g["vzoom"]
-        if g["rows3"] == [3]:
-            if v["shown"] != "none":
-                say("↕ is drawn with a single row, where it can do nothing")
-        elif (v["pressed"] != "true" or abs(v["on"][0]["h"] - v["gridH"]) > 2
-                or abs(v["on"][0]["y"] - v["gridY"]) > 2
-                or abs(v["on"][0]["w"] - v["before"][0]["w"]) > 2
-                or any(abs(v["on"][i][k] - v["before"][i][k]) > 2
-                       for i in range(1, len(v["before"])) for k in "xywh")
-                or abs(v["off"][0]["h"] - v["before"][0]["h"]) > 2):
-            say(f"↕ on pane 1: grid {v['gridH']}px, pane {v['before'][0]} -> "
-                f"{v['on'][0]} -> {v['off'][0]}, others {v['before'][1:]} -> "
-                f"{v['on'][1:]}, pressed {v['pressed']} - want full height from "
-                "the grid's top, same width, every other pane where it was, and "
-                "back on the second press")
+    g = m["panes"]
+    # Two shapes are right for three panes, and layoutFor() picks by the
+    # window: 2 + 1 (the third full-width) where there is height, one row
+    # of three where the window is wide and short (1242x622 scores them
+    # 255 against 256). Anything else is wrong, and each shape has its own
+    # consequence to check.
+    b = g["boxes3"]
+    if g["rows3"] == [2, 1]:
+        if not b[2]["w"] > 1.8 * b[0]["w"]:
+            say(f"the third pane is {b[2]['w']}px wide against {b[0]['w']}px - "
+                "the last row should take the full width")
+    elif g["rows3"] == [3]:
+        if max(x["w"] for x in b) - min(x["w"] for x in b) > 2:
+            say(f"one row of three panes is not three equal widths: {[x['w'] for x in b]}")
+    else:
+        say(f"/split 3 drew rows {g['rows3']}, neither 2+1 nor one row of three")
+    want_down = 2 if g["rows3"] == [2, 1] else 1
+    if g["left"] != 1 or g["down"] != want_down:
+        say(f"Alt+Left from pane 1 reached {g['left']} and Alt+Down then reached "
+            f"{g['down']} (want 1, then {want_down}) - nearest-pane goes by geometry")
+    d = g["drag"]
+    if (abs((d["after"][1] - d["before"][1]) - 80) > 6
+            or abs((d["before"][0] - d["after"][0]) - 80) > 6):
+        say(f"dragging the divider 80px right moved the panes {d['before']} -> "
+            f"{d['after']} - the left pane should grow by 80 and the right shrink")
+    # ↕: one row has nothing to grow into, so the button is not drawn.
+    v = g["vzoom"]
+    if g["rows3"] == [3]:
+        if v["shown"] != "none":
+            say("↕ is drawn with a single row, where it can do nothing")
+    elif (v["pressed"] != "true" or abs(v["on"][0]["h"] - v["gridH"]) > 2
+            or abs(v["on"][0]["y"] - v["gridY"]) > 2
+            or abs(v["on"][0]["w"] - v["before"][0]["w"]) > 2
+            or any(abs(v["on"][i][k] - v["before"][i][k]) > 2
+                   for i in range(1, len(v["before"])) for k in "xywh")
+            or abs(v["off"][0]["h"] - v["before"][0]["h"]) > 2):
+        say(f"↕ on pane 1: grid {v['gridH']}px, pane {v['before'][0]} -> "
+            f"{v['on'][0]} -> {v['off'][0]}, others {v['before'][1:]} -> "
+            f"{v['on'][1:]}, pressed {v['pressed']} - want full height from "
+            "the grid's top, same width, every other pane where it was, and "
+            "back on the second press")
 
     # 5b. the sidebar fills an empty pane before it replaces the focused one
     f = m["fill"]
@@ -1097,9 +948,9 @@ def check(m: dict, where: str, bad: list[str], tight: bool = False,
         say(f"opening t3 with no empty pane gave {f['full']} - want the focused "
             "pane replaced: ['t1', 't3']")
 
-    # 5c. split view (terminal edition): no layout picker, four panes at most
+    # 5c. split view: no layout picker, four panes at most
     sv = m.get("splitView")
-    if sv is None and EDITION != "web":
+    if sv is None:
         say("the split-view block never ran: no cells, or #stage has no data-drop")
     if sv is not None:
         if sv["picker"]:
@@ -1131,11 +982,10 @@ def check(m: dict, where: str, bad: list[str], tight: bool = False,
     if v27["after"] != 0:
         say(f"{v27['after']} working line(s) still counting after the turn ended - "
             f"the layout change orphaned the pulse ({v27})")
-    # 6d. the tasks panel stays in its own pane (terminal edition only has one)
-    if EDITION == "terminal":
-        tp = m.get("tasksPanel")
-        if not tp or not tp["inside"]:
-            say(f"the background tasks panel opened outside the pane that asked: {tp}")
+    # 6d. the tasks panel stays in its own pane
+    tp = m.get("tasksPanel")
+    if not tp or not tp["inside"]:
+        say(f"the background tasks panel opened outside the pane that asked: {tp}")
     # 7. Alt+N
     if m["altFocused"] != 2:
         say(f"Alt+3 marked cell index {m['altFocused']} focused, not 2")
@@ -1199,15 +1049,11 @@ def check_layout(restore: dict, fresh: dict, bad: list[str]) -> None:
     if got["blank"] != [False, True, False, False]:
         say(f"the message box of each restored column is blank={got['blank']} "
             "- the column left blank by a dead tab has nothing to send to")
-    if EDITION == "web" and got["seg"] != ["4"]:
-        say(f"the split control reads {got['seg']} after a restore, not «4» - "
-            "paintSplitControl runs inside setSplit and should need no line")
-    if EDITION == "terminal":
-        w = got["widths"]
-        share = w[0] / max(1, w[0] + w[1])
-        if abs(share - 0.75) > 0.05:
-            say(f"the first row came back {w[0]}:{w[1]} ({share:.2f}), not the saved "
-                "3:1 - the dividers' positions did not survive the reload")
+    w = got["widths"]
+    share = w[0] / max(1, w[0] + w[1])
+    if abs(share - 0.75) > 0.05:
+        say(f"the first row came back {w[0]}:{w[1]} ({share:.2f}), not the saved "
+            "3:1 - the dividers' positions did not survive the reload")
 
     if fresh["fresh"]["split"] != "1" or fresh["fresh"]["cells"] != ["t1"]:
         say(f"with nothing saved the window booted to split "

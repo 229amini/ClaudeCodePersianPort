@@ -21,7 +21,7 @@ this PC's own lock record (if it has one) is never read or touched:
     remove;
   - a restart with a record starts LOCKED; the record deleted by hand unlocks
     at once (the forgotten-password path on a Linux server);
-  - the page, in headless Edge, BOTH editions: a locked load draws the lock
+  - the page, in headless Edge: a locked load draws the lock
     screen and nothing of the conversation; a wrong password says so; the
     right one brings the transcript; locking in place (a window that holds
     server tabs) hides it again, takes the title, and the password brings it
@@ -527,8 +527,7 @@ def main() -> int:
     try:
         if os.environ.get("PCG_LOCK_ONLY") != "page":
             server_half(project, root / "state")
-        for edition in ("web", "terminal"):
-            page_half(edition)
+        page_half("terminal")
         servers_half(root / "state2")
     finally:
         shutil.rmtree(root, ignore_errors=True)

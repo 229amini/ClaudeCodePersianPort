@@ -57,17 +57,24 @@ COOKIE_NAME = "pcg_token"
 # 2.x is RESERVED for the terminal-shaped rewrite in V2-PLAN.md (phases v2.0
 # through v2.7). The web shell releases as 1.x until that ships — do not bump
 # this to 2.0.0 to mean "a big release".
-# 2026-09-05: two editions, one engine. The folder, the window title and the
-# version number are per-edition; everything below this line is not. PCG_UI
-# exists so a test that boots the server can pick an edition without a flag.
+# 2026-09-05: two editions, one engine. 2026-12-21: the web edition (static/)
+# is gone (owner's call); the terminal edition is the app. EDITIONS keeps its
+# shape so the gates' `EDITIONS[EDITION]` still reads, and "web" -- what an old
+# shortcut, a Linux unit or a PCG_UI=web run still asks for -- serves it too.
 EDITIONS = {
-    "web":      ("static",          "کلاد فارسی",            "1.17.1"),
     "terminal": ("static-terminal", "کلاد فارسی — ترمینال",  "0.17.1"),
 }
+EDITION_ALIASES = {"web": "terminal"}
 
 HERE = Path(__file__).resolve().parent
 
-UI_EDITION = os.environ.get("PCG_UI", "web")
+
+def edition_of(name) -> str:
+    name = EDITION_ALIASES.get(name or "terminal", name or "terminal")
+    return name if name in EDITIONS else "terminal"
+
+
+UI_EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC_DIR, APP_TITLE, APP_VERSION = (HERE / EDITIONS[UI_EDITION][0],) + EDITIONS[UI_EDITION][1:]
 
 # Tools approved without a dialog. Deliberately tiny and read-only: a
@@ -8503,8 +8510,8 @@ def main() -> None:
     parser.add_argument("--no-window", action="store_true",
                         help="do not launch Edge (dev mode)")
     parser.add_argument("--quiet", action="store_true", help="suppress console logging")
-    parser.add_argument("--ui", choices=sorted(EDITIONS), default=UI_EDITION,
-                        help="which UI edition to serve (default: $PCG_UI, else web)")
+    parser.add_argument("--ui", choices=sorted({*EDITIONS, *EDITION_ALIASES}), default=UI_EDITION,
+                        help="kept for old shortcuts: every value serves the terminal edition")
     parser.add_argument("--serve", action="store_true",
                         help="for a window on another machine (SSH tunnel): no window "
                              f"here, port {SERVE_PORT} unless --port, a token kept in "
@@ -8520,9 +8527,9 @@ def main() -> None:
     REMOTE = args.serve
     # Terminal edition in a real window only: a --no-window dev or gate run
     # must neither reopen the user's conversations nor overwrite their list.
-    RESTORE = args.restore or (args.ui == "terminal" and not args.serve
+    RESTORE = args.restore or (edition_of(args.ui) == "terminal" and not args.serve
                                and not args.no_window)
-    UI_EDITION = args.ui
+    UI_EDITION = edition_of(args.ui)
     folder, APP_TITLE, APP_VERSION = EDITIONS[UI_EDITION]
     STATIC_DIR = HERE / folder
     if REMOTE:

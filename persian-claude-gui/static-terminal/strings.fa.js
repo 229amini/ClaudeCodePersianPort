@@ -67,6 +67,12 @@ window.FA = {
   pulseTokens: "↓ {n} توکن",
   thousands: "{n} هزار",
   elapsedMinSec: "{m} دقیقه و {s} ثانیه",
+  /* A settled turn's steps, folded under one line above its answer
+     (js/render.js foldTurn). {t} is fmtDuration's text; with no timestamps the
+     line counts the rows instead. */
+  foldWorked: "{t} کار کرد",
+  foldSteps: "{n} مرحلهٔ کار",
+  foldTitle: "نمایش مراحل کار",
   /* The TUI's own «esc to interrupt». The working
      line's tooltip since CLAUDE-AI-PARITY.md P2: the site prints no such
      suffix, and 2.1.284's normal spinner does not either. */
@@ -260,7 +266,7 @@ window.FA = {
   sectionUp: "بالاتر",
   sectionDown: "پایین‌تر",
   removeSection: "حذف بخش (گفتگوها می‌مانند)",
-  sidebarView: "نمایش فهرست",
+  sidebarView: "چیدمان فهرست",
   groupByTitle: "گروه‌بندی",
   groupByFolder: "بر اساس پوشه",
   groupByNone: "بدون گروه",
@@ -403,7 +409,7 @@ window.FA = {
     nextWaiting: "رفتن به گفتگوی بعدی که منتظر شماست",
     jumpN: "رفتن به گفتگوی بازِ شمارهٔ ۱ تا ۹",
     reopen: "باز کردن دوبارهٔ آخرین گفتگوی بسته‌شده",
-    bell: "اعلان‌ها",
+    bell: "نمای اولویت در نوار کناری",
     activity: "پنل فعالیت",
     sidePanel: "پنل کناری: تغییرات، گفتگوهای فرعی، کارهای پس‌زمینه",
     zoom: "بزرگ‌تر، کوچک‌تر، اندازهٔ اصلی",
@@ -518,7 +524,7 @@ window.FA = {
   help: "راهنما",
   sessionsEmpty: "هنوز گفتگویی در این پوشه نیست",
   continueSession: "ادامه",
-  viewSession: "نمایش",
+  viewSession: "فقط دیدن، بدون ادامه",
   deleteSession: "حذف",
   renameSession: "تغییر نام",
   copySessionId: "کپی شناسهٔ گفتگو",
@@ -681,6 +687,21 @@ window.FA = {
     plan: "طرح",
     tool: "ابزار",
   },
+  /* The one plain question over the answers (js/perm.js paintQuestion), by
+     permKind; `…File` when the call names a file, {x} = that file's name, or
+     the tool's name where there is none. */
+  permAsk: {
+    edit: "اجازه می‌دهید کلاد این تغییر را بدهد؟",
+    editFile: "اجازه می‌دهید کلاد فایل {x} را تغییر دهد؟",
+    shell: "اجازه می‌دهید کلاد این فرمان را اجرا کند؟",
+    outside: "اجازه می‌دهید کلاد از ابزار بیرونی {x} استفاده کند؟",
+    read: "اجازه می‌دهید کلاد این‌ها را بخواند؟",
+    readFile: "اجازه می‌دهید کلاد {x} را بخواند؟",
+    tool: "اجازه می‌دهید کلاد از ابزار {x} استفاده کند؟",
+  },
+  permMore: "نمایش جزئیات",
+  permLess: "پنهان کردن جزئیات",
+  permNote: "نوشتن توضیح",
   permFeedbackPlaceholder: "بنویسید به‌جای این چه کند…",
   permHint: "۱ تا ۴ یا ↑↓ و Enter · Tab برای نوشتن توضیح · shift+tab: تأیید همراه با همین توضیح",
   /* shift+tab approved the tool; the note had nowhere to ride along on that
@@ -1085,32 +1106,31 @@ window.FA = {
      conversation you were not looking at. */
   bellTitle: "اعلان‌ها",
   bellUnread: "اعلان‌ها — {n} خوانده‌نشده",
-  /* The bell's panel, after Codex's Activity view (wiki/codex-blend-redesign.md)
-     but NOT named «فعالیت»: that word is the Alt+A panel's (activity.js).
-     what every open conversation is doing NOW, filterable by state, above the
-     notices. The filter names the state from the person's side. */
   /* A pane title's menu (chrome.js titleMenuItems): its tooltip, and the one
      line it shows before the conversation has a session to rename or pin. */
   titleMenu: "گزینه‌های این گفتگو",
   titleMenuFresh: "گفتگو هنوز شروع نشده است",
-  activityNow: "همین حالا",
-  activityHistory: "خبرهای تازه",
-  activityQuiet: "هیچ گفتگویی کار یا انتظاری ندارد",
+  /* The bell's sidebar view, after Codex's Activity view (notices.js,
+     wiki/codex-blend-redesign.md) but NOT named «فعالیت»: that word is the
+     Alt+A panel's (activity.js). One list, most urgent first; the group and
+     filter names say the state from the person's side. */
+  activityTitle: "اولویت",
+  activityBack: "بازگشت به فهرست گفتگوها",
+  activityFilterTitle: "کدام‌ها نشان داده شوند",
   activityFilter: {
     all: "همه",
     waiting: "منتظر شما",
+    error: "خطا داد",
+    ready: "پاسخ تازه",
     running: "در حال کار",
-    error: "خطا",
   },
+  activityEmpty: "چیزی منتظر شما نیست",
+  activityEmptyWhy: "گفتگویی که تأیید بخواهد، کارش تمام شود یا خطا بدهد، اینجا می‌آید.",
+  activityFilterEmpty: "در این دسته چیزی نیست.",
+  activityShowAll: "نمایش همه",
   activityNext: "گفتگوی منتظر بعدی",
   activityNextKey: "Alt+J",
   noticesAllRead: "همه خوانده شد",
-  noticesEmpty: "اعلانی نیست",
-  noticeKind: {
-    done: "پاسخ داد",
-    needs: "منتظر شماست",
-    failed: "خطا داد",
-  },
   noticeClosed: "این گفتگو بسته شده است",
   /* The rail. One button, two words, and which one it
      says is the ACTION it will take — not the state it is in: a control named

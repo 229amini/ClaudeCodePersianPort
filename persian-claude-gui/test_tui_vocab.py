@@ -38,11 +38,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import extract_tui_vocab as vocab
-from server import EDITIONS  # noqa: E402
+from server import EDITIONS, edition_of  # noqa: E402
 
+# One edition since the web edition was retired (2026-12-21); PCG_UI=web maps to it.
 # The edition decides which UI folder this gate reads. PCG_UI picks it;
 # the table itself lives in server.py and is never duplicated.
-EDITION = os.environ.get("PCG_UI", "terminal")
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 
 REPO = Path(__file__).resolve().parent.parent
@@ -210,14 +211,6 @@ def placeholder_shapes() -> None:
 
 
 def main() -> int:
-    if EDITION != "terminal":
-        # §9/§10 read constants only the terminal edition carries (the paste chip,
-        # QUOTA_WARN_AT); on the web edition they fail as "drift" that is really a
-        # feature that edition never had. The binary-vs-wiki half is edition-free
-        # and runs in the terminal pass, which is this gate's default.
-        print(f"SKIP - test_tui_vocab is a terminal-only gate (PCG_UI={EDITION}); "
-              "run it with PCG_UI unset or PCG_UI=terminal")
-        return 0
     print("1. the extractor still finds the table in the installed binary")
     path = vocab.find_binary()
     data = Path(path).read_bytes()

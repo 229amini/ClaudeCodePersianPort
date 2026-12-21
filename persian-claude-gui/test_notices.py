@@ -10,10 +10,11 @@ the shipping `index.html`:
     waiting colour; a second request from the same conversation is the same
     news; a failed turn is "failed"; a stop is nothing;
   - the focused pane of a HIDDEN window still makes one (you were not there);
-  - Alt+B opens the panel, newest first; a row jumps to its conversation,
-    focuses that pane, flashes it once and marks the notice read;
-  - a notice whose conversation was closed is drawn disabled with the reason;
-  - «همه خوانده شد» empties the count.
+  - Alt+B turns the sidebar into the «اولویت» view (2026-12-21): one row per
+    conversation, grouped most urgent first; a row jumps to its conversation,
+    focuses that pane, flashes it once and marks its notices read;
+  - a closed conversation's unread news is one disabled row with the reason;
+  - «همه خوانده شد» empties the count and the list; Alt+B gives the tree back.
 
 Free: no CLI, no login.
 
@@ -32,9 +33,9 @@ sys.path.insert(0, str(HERE))
 
 from test_layout import boot_server, find_edge, hold_sse, measure  # noqa: E402
 
-from server import EDITIONS  # noqa: E402
+from server import EDITIONS, edition_of  # noqa: E402
 
-EDITION = os.environ.get("PCG_UI", "terminal")
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 PROBE = STATIC / "_notices_probe.html"
 
@@ -58,8 +59,8 @@ Object.defineProperty(document, "hidden", { configurable: true, get: () => hidde
 const bell = document.getElementById("btn-bell");
 const count = () => bell.querySelector(".bell-count");
 const shown = () => (count().hidden ? "" : count().textContent);
-const panel = () => document.getElementById("bell-panel");
-const rows = () => [...panel().querySelectorAll(".bell-row")];
+const view = () => document.getElementById("side-activity");
+const rows = () => [...view().querySelectorAll(".act-item")];
 const T = (tab) => ({ tab, cwd: "C:/kar/" + tab, session_id: "" });
 const done = (tab, extra = {}) => routeEvent({ tab, type: "result", subtype: "success",
   is_error: false, total_cost_usd: 0, duration_ms: 5, ...extra });
@@ -98,45 +99,47 @@ const cellOfTab = (tab) => [...document.querySelectorAll("#grid .cell")]
   out.hiddenWindow = shown();
   hidden = false;
 
+  const side = document.getElementById("sidebar");
+  const shownEl = (id) => !!document.getElementById(id)?.getClientRects().length;
   altB();
   await sleep(50);
-  out.panelOpen = panel().matches(":popover-open");
-  out.kinds = rows().map((r) => r.dataset.kind).join(",");
+  out.viewOpen = side.dataset.view === "activity" && shownEl("side-activity")
+    && !shownEl("projects") && bell.getAttribute("aria-pressed") === "true";
+  out.groups = [...view().querySelectorAll(".act-group")].map((h) => h.dataset.state).join(",");
+  out.rowTabs = rows().map((r) => r.dataset.tab + ":" + r.dataset.state).join(",");
   out.unreadRows = rows().filter((r) => r.classList.contains("unread")).length;
-  const pr = panel().getBoundingClientRect();
-  const side = document.getElementById("sidebar").getBoundingClientRect();
-  out.panelBeside = pr.right <= side.left + 1 && pr.width > 0 && pr.left >= 0;
-  out.panelOnScreen = pr.top >= 0 && pr.bottom <= innerHeight;
+  const vr = view().getBoundingClientRect();
+  const sr = side.getBoundingClientRect();
+  out.inSidebar = vr.width > 0 && vr.left >= sr.left - 1 && vr.right <= sr.right + 1;
 
-  // Jump to t2's notice.
-  const t2row = rows().find((r) => r.dataset.kind === "done"
-    && r.querySelector(".bell-title").textContent && r !== rows()[0]);
-  t2row.click();
+  // Jump to t2's row: the view stays, that pane is focused and flashed.
+  rows().find((r) => r.dataset.tab === "t2").click();
   await sleep(80);
-  out.panelClosed = !panel().matches(":popover-open");
+  out.viewStays = side.dataset.view === "activity";
   const focusedCell = document.querySelector("#grid .cell.focused");
   out.flash = !!focusedCell?.classList.contains("flash");
   out.afterJump = shown();
+  out.t2Gone = !rows().some((r) => r.dataset.tab === "t2");
   await sleep(800);
   out.flashGone = !focusedCell?.classList.contains("flash");
 
-  // Close t3: its rows are drawn disabled with the reason.
+  // Close t3: one disabled row for it, with the reason.
   routeEvent({ tab: "t3", type: "wrapper", subtype: "closed" });
   applyTabs({ tabs: [T("t1"), T("t2")], active: "t2" });
-  await sleep(30);
-  altB();
   await sleep(50);
   const dead = rows().filter((r) => r.disabled);
   out.deadRows = dead.length;
-  out.deadText = dead[0]?.querySelector(".bell-what")?.textContent ?? "";
+  out.deadText = dead[0]?.querySelector(".act-meta")?.textContent ?? "";
   out.faClosed = FA.noticeClosed;
-  panel().querySelector(".bell-allread").click();
+  view().querySelector(".act-allread").click();
   await sleep(20);
   out.allRead = shown();
-  out.allReadRows = rows().filter((r) => r.classList.contains("unread")).length;
+  out.allReadRows = rows().length;
+  out.emptySays = view().querySelector(".act-empty-line")?.textContent === FA.activityEmpty;
   altB();
   await sleep(30);
-  out.altBCloses = !panel().matches(":popover-open");
+  out.altBCloses = side.dataset.view === undefined && !shownEl("side-activity")
+    && shownEl("projects") && bell.getAttribute("aria-pressed") === "false";
 
   document.getElementById("probe-out").textContent = "PROBE" + JSON.stringify(out) + "ENDPROBE";
  } catch (err) {
@@ -179,31 +182,30 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
     check("a failed turn is a notice", m.get("failed") == "۳", repr(m.get("failed")))
     check("the focused pane of a HIDDEN window is news",
           m.get("hiddenWindow") == "۴", repr(m.get("hiddenWindow")))
-    check("Alt+B opens the panel, newest first",
-          m.get("panelOpen") and m.get("kinds") == "done,failed,needs,done"
-          and m.get("unreadRows") == 4,
-          f"open {m.get('panelOpen')}, kinds {m.get('kinds')}, unread {m.get('unreadRows')}")
-    check("the panel hangs beside the sidebar, on screen",
-          m.get("panelBeside") and m.get("panelOnScreen"),
-          f"beside {m.get('panelBeside')}, on screen {m.get('panelOnScreen')}")
-    check("a row jumps: panel closed, that pane focused and flashed, notice read",
-          m.get("panelClosed") and m.get("flash") and m.get("afterJump") == "۳",
-          f"closed {m.get('panelClosed')}, flash {m.get('flash')}, count {m.get('afterJump')!r}")
+    check("Alt+B turns the sidebar into the «اولویت» view, the tree stepped aside",
+          m.get("viewOpen"), repr(m.get("viewOpen")))
+    check("one row per conversation, most urgent group first",
+          m.get("groups") == "waiting,ready"
+          and m.get("rowTabs") in ("t3:waiting,t1:ready,t2:ready", "t3:waiting,t2:ready,t1:ready")
+          and m.get("unreadRows") == 3,
+          f"groups {m.get('groups')}, rows {m.get('rowTabs')}, unread {m.get('unreadRows')}")
+    check("the view sits inside the sidebar", m.get("inSidebar"))
+    check("a row jumps: view kept, that pane focused and flashed, its notice read and gone",
+          m.get("viewStays") and m.get("flash") and m.get("afterJump") == "۳" and m.get("t2Gone"),
+          f"stays {m.get('viewStays')}, flash {m.get('flash')}, count {m.get('afterJump')!r}, "
+          f"gone {m.get('t2Gone')}")
     check("the flash is gone after 700 ms", m.get("flashGone"))
-    check("a closed conversation's notices are disabled, with the reason",
-          m.get("deadRows") == 2 and m.get("deadText") == m.get("faClosed"),
+    check("a closed conversation is one disabled row, with the reason",
+          m.get("deadRows") == 1 and m.get("deadText") == m.get("faClosed"),
           f"{m.get('deadRows')} rows / «{m.get('deadText')}»")
-    check("«همه خوانده شد» empties the count",
-          m.get("allRead") == "" and m.get("allReadRows") == 0,
-          f"{m.get('allRead')!r} / {m.get('allReadRows')} unread rows")
-    check("Alt+B closes it again", m.get("altBCloses"))
+    check("«همه خوانده شد» empties the count and the list says nothing waits",
+          m.get("allRead") == "" and m.get("allReadRows") == 0 and m.get("emptySays"),
+          f"{m.get('allRead')!r} / {m.get('allReadRows')} rows / empty {m.get('emptySays')}")
+    check("Alt+B gives the conversation list back", m.get("altBCloses"))
     return out
 
 
 def main() -> int:
-    if EDITION != "terminal":
-        print("SKIP - the bell is the terminal edition's")
-        return 0
     edge = find_edge()
     write_probe()
     try:

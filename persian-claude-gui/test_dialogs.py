@@ -47,11 +47,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from server import EDITIONS  # noqa: E402
+from server import EDITIONS, edition_of  # noqa: E402
 
+# One edition since the web edition was retired (2026-12-21); PCG_UI=web maps to it.
 # The edition decides which UI folder this gate reads. PCG_UI picks it;
 # the table itself lives in server.py and is never duplicated.
-EDITION = os.environ.get("PCG_UI", "terminal")
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 JS = STATIC / "js"
 
@@ -85,12 +86,6 @@ def strip_comments(src: str) -> str:
 
 
 def main() -> int:
-    if EDITION != "terminal":
-        # choice.js and the v2 dialogs exist only in static-terminal/ since the editions split
-        # (07d36ad); on the web edition this gate crashed instead of skipping.
-        print(f"SKIP - test_dialogs is a terminal-only gate (PCG_UI={EDITION}); "
-              "run it with PCG_UI unset or PCG_UI=terminal")
-        return 0
     html = read(STATIC / "index.html")
     css = read(STATIC / "style.css")
     chrome = read(JS / "chrome.js")

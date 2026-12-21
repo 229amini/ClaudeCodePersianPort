@@ -31,7 +31,7 @@
   --app-list-active-foreground: #f2f2f2;
   --app-primary-foreground: #f0f0f0;
   --app-secondary-foreground: #9c9c9c;
-  --fg-faint: #8e8e8e;
+  --fg-faint: #999999;
   --d-side: #181818;
   --d-add: #32d74b;
   /* Type: the classic 14 prose / 13 chrome, not Desktop's 16 / 14 - it read
@@ -111,7 +111,7 @@
   --fg: var(--app-primary-foreground);
   --fg-prose: var(--app-primary-foreground);
   --fg-muted: var(--app-secondary-foreground);
-  --fg-faint: #8a8a8a;
+  --fg-faint: #959595;
   --raise: var(--app-input-background);
   --bg-elev: var(--app-menu-background);
   --border: var(--app-primary-border-color);
@@ -169,6 +169,8 @@
   color: var(--app-primary-foreground);
 }
 :root[data-look="desktop"] .comp-line > .bar-plus-btn svg { inline-size: 20px; block-size: 20px; }
+:root[data-look="desktop"] .comp-line > .bar-plus-btn:hover,
+:root[data-look="desktop"] .comp-line > .bar-plus-btn[aria-expanded="true"] { background: var(--app-list-hover-background); }
 /* Send: Claude's orange rounded square with an up arrow (js/look.js swaps the
    glyph); shown only when there is text, like Desktop. Stop: a white square. */
 :root[data-look="desktop"] .comp-act {
@@ -220,7 +222,7 @@
   block-size: 16px;
   color: var(--app-primary-foreground);
 }
-/* «چیدمان قاب‌ها» and «نمایش فهرست» are nav rows too, under «گفتگوی جدید»
+/* «چیدمان قاب‌ها» and «چیدمان فهرست» are nav rows too, under «گفتگوی جدید»
    (js/look.js writes their words). Hiding them (07a5c7d) took away the only
    button that puts several conversations side by side - Desktop's split view
    has its own entries, so ours keeps one. */

@@ -44,10 +44,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from server import EDITIONS, load_style_labels  # noqa: E402
+from server import EDITIONS, edition_of, load_style_labels  # noqa: E402
 from test_layout import boot_server, find_edge, hold_sse  # noqa: E402
 
-EDITION = os.environ.get("PCG_UI", "terminal")
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 PROBE = STATIC / "_shot_probe.html"
 OUT_ROOT = HERE / "shots"
@@ -55,12 +55,12 @@ OUT_ROOT = HERE / "shots"
 SIZES = ((1852, 1044), (1280, 800), (1052, 711))
 SCENES = ("home", "conversation", "panes3", "panes4", "permission", "question", "panes6",
           "newsession",
-          "newsession-pair", "bell", "changes", "layout", "queue",
+          "newsession-pair", "bell", "bell-empty", "changes", "layout", "queue",
           "bar-model", "bar-slash", "bar-mode", "bar-usage", "bar-plus", "marks", "tasks", "lw0", "undo",
           "search", "bar-style", "bar-switch", "audit", "ctx", "idle", "beforeafter", "accounts", "wall",
           "servers", "servers-add", "search-text", "activity",
           "sidepanel", "settings", "shortcuts", "quickopen", "sessmenu", "acctmenu",
-          "outputs", "outputs-md", "heartbeat")
+          "outputs", "outputs-md", "heartbeat", "fold-open", "fold-end", "perm-note")
 
 FALLBACK_STYLE_LABELS = [
     {"id": "frugal-concise", "title": "کار روزمره",
@@ -298,7 +298,8 @@ async function run() {
     task.dispatchEvent(new Event("input"));
     return;
   }
-  if (SCENE === "conversation" || SCENE === "permission" || SCENE === "marks" || SCENE === "tasks") {
+  if (SCENE === "conversation" || SCENE === "permission" || SCENE === "marks" || SCENE === "tasks"
+      || SCENE === "fold-open" || SCENE === "fold-end" || SCENE === "perm-note") {
     useTabs([TABS[0]], "t1");
     APP.applyTabs({tabs: [TABS[0]], active: "t1"});
     await sleep(60);
@@ -331,6 +332,50 @@ async function run() {
       document.head.append(css);
       await sleep(200);
       document.querySelector('.msg[data-uuid="a-t11"]')?.dispatchEvent(new Event("mouseenter"));
+    }
+    if (SCENE === "fold-open") {
+      // The settled turn's fold, opened: its steps in the column's rhythm.
+      document.querySelector(".turn-fold > summary")?.click();
+      await sleep(200);
+    }
+    if (SCENE === "fold-end") {
+      // A turn the person stopped, then one that failed: the stop and the
+      // error rows stay under the answer, outside the fold.
+      ev("t1", {type: "wrapper", subtype: "user_echo", uuid: "u-s",
+                text: "همهٔ تست‌ها را اجرا کن."});
+      say("t1", [{type: "text", text: "اول تست‌های واحد را اجرا می‌کنم."}]);
+      say("t1", [{type: "tool_use", id: "bs1", name: "Bash", input: {
+        command: "python -m pytest -q", description: "Run the unit tests"}}]);
+      ev("t1", {type: "user", message: {content: [{type: "tool_result", tool_use_id: "bs1", content: "12 passed"}]}});
+      say("t1", [{type: "text", text: "تست‌های واحد قبول شدند؛ حالا تست‌های یکپارچه."}]);
+      ev("t1", {type: "result", subtype: "error_during_execution", is_error: true,
+                terminal_reason: "aborted_streaming", duration_ms: 8000});
+      ev("t1", {type: "command_lifecycle", command_uuid: "u-s", state: "completed"});
+      ev("t1", {type: "wrapper", subtype: "user_echo", uuid: "u-e",
+                text: "دوباره امتحان کن."});
+      say("t1", [{type: "tool_use", id: "bs2", name: "Bash", input: {
+        command: "python -m pytest -q tests/integration", description: "Run the integration tests"}}]);
+      ev("t1", {type: "user", message: {content: [{type: "tool_result", tool_use_id: "bs2", content: "ok"}]}});
+      say("t1", [{type: "text", text: "نتیجه را خلاصه می‌کنم."}]);
+      ev("t1", {type: "result", subtype: "success", is_error: true,
+                result: "API Error: overloaded", duration_ms: 9000});
+      ev("t1", {type: "command_lifecycle", command_uuid: "u-e", state: "completed"});
+    }
+    if (SCENE === "perm-note") {
+      // A shell request with its details and its note box both opened.
+      ev("t1", {type: "wrapper", subtype: "user_echo", uuid: "u-pn",
+                text: "پوشهٔ build را پاک کن و دوباره بساز."});
+      say("t1", [{type: "tool_use", id: "bn1", name: "Bash", input: {
+        command: "Remove-Item -Recurse -Force .\\build; npm run build",
+        description: "Delete the build folder and rebuild"}}]);
+      ev("t1", {type: "wrapper", subtype: "permission_request", request_id: "rn1",
+                tool_name: "Bash", tool_use_id: "bn1", tool_input: {
+                  command: "Remove-Item -Recurse -Force .\\build; npm run build",
+                  description: "Delete the build folder and rebuild"}});
+      await sleep(150);
+      document.querySelector(".cell .perm .perm-more")?.click();
+      document.querySelector(".cell .perm .perm-note")?.click();
+      await sleep(150);
     }
     if (SCENE === "permission") {
       ev("t1", {type: "wrapper", subtype: "user_echo", uuid: "u-p",
@@ -760,6 +805,14 @@ async function run() {
     ev("t4", {type: "wrapper", subtype: "permission_request", request_id: "r4",
               tool_name: "Bash", tool_use_id: "b4", tool_input: {command: "npm run build"}});
     await sleep(400);     // the session titles arrive with /api/projects
+    document.getElementById("btn-bell").click();
+    return;
+  }
+  if (SCENE === "bell-empty") {
+    // The «اولویت» view with nothing wanting you: its empty state.
+    useTabs(TABS, "t1");
+    APP.applyTabs({tabs: TABS, active: "t1"});
+    await sleep(400);
     document.getElementById("btn-bell").click();
     return;
   }

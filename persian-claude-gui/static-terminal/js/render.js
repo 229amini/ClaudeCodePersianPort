@@ -744,6 +744,10 @@ function markMessage(el, uuid, ts, text) {
   // /rewind, as a new conversation: this one is never cut). The tab is read
   // at click time — a message can be parked and placed in another pane.
   const mine = el.classList.contains("user");
+  // When this row reached the window: a live event carries no timestamp, and
+  // the turn fold (foldTurn) times a turn from its user row to its answer.
+  // Off the DOM: a second render of the same events must draw the same rows.
+  if (!seenAt.has(el)) seenAt.set(el, Date.now());
   decorate(el, { uuid, ts, text, pinned: !!uuid && pinned.has(uuid),
                  onPin: uuid ? (on) => togglePin(el, uuid, text, on) : null,
                  onFork: uuid ? () => forkFrom({ el, uuid, before: mine, text: mine ? text : "" })
@@ -785,6 +789,56 @@ function loadPins(sid) {
     .catch(() => pinsAsked.delete(sid));
 }
 
+/* A SETTLED TURN FOLDS TO ONE LINE (Codex, CODEX-REFERENCE.md §0.6).
+   Everything between the person's message and the turn's answer — the
+   narration, the tool runs, the thinking — goes under «۸ دقیقه و ۱۸ ثانیه کار
+   کرد ›», shut; the answer, the change card and any stop or error row after it
+   stay open. Same boundary as the action row (flushEdits), so a live settle
+   and a replayed history fold alike. Nothing is removed: the rows are moved,
+   and a pin or a search that lands inside opens the fold (jumpTo). */
+const seenAt = new WeakMap();      // row -> when it reached the window
+
+function stamp(row) {
+  const v = row?.dataset.ts || seenAt.get(row);
+  if (!v) return NaN;
+  const n = Number(v);
+  if (isFinite(n)) return n < 1e12 ? n * 1000 : n;
+  return Date.parse(v);
+}
+
+function foldTurn(box) {
+  if (!box) return;
+  const said = [...box.querySelectorAll(":scope > .msg.user")].pop();
+  const answer = said && [...box.querySelectorAll(":scope > .msg.assistant.turn-last")].pop();
+  if (!answer || !(said.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+  const steps = [];
+  for (let el = said.nextElementSibling; el && el !== answer; el = el.nextElementSibling) {
+    if (el.matches(".pin-rail, .pulse, details.turn-fold")) continue;
+    steps.push(el);
+  }
+  if (!steps.length) return;
+  const fold = document.createElement("details");
+  fold.className = "turn-fold";
+  const head = document.createElement("summary");
+  head.className = "turn-fold-head";
+  const ms = stamp(answer) - stamp(said);
+  const secs = Math.round(ms / 1000);
+  // «۳ دقیقه», not «۳ دقیقه و ۰ ثانیه»: this line is read once, not watched.
+  const took = secs >= 60 && secs % 60 === 0
+    ? FA.elapsedMinutes.replace("{n}", faNum(secs / 60)) : fmtDuration(ms);
+  head.textContent = isFinite(ms) && ms >= 1000
+    ? FA.foldWorked.replace("{t}", took)
+    : FA.foldSteps.replace("{n}", faNum(steps.length));
+  head.title = FA.foldTitle;
+  const body = document.createElement("div");
+  body.className = "turn-fold-body";
+  fold.append(head, body);
+  said.after(fold);
+  body.append(...steps);
+  // The run a later tool would join is inside the fold now: start a new one.
+  state.run = null;
+}
+
 /* The turn's edits, summed per file from the tool calls themselves, as one
    card: «N فایل ویرایش شد  +A −D» (claude.ai/code's end-of-turn card). A row
    opens that file's edits in the side panel, drawn from the same
@@ -792,6 +846,7 @@ function loadPins(sid) {
    always-on action row, which is why that mark comes before the early return. */
 function flushEdits() {
   markTurnEnd(log);
+  foldTurn(log);
   if (!state.turnEdits?.size) return;
   const files = [...state.turnEdits].map(([path, v]) => ({
     path, added: v.added, removed: v.removed,
@@ -1138,10 +1193,37 @@ function pulsePhase(phase, tool = null) {
    call — the same one its transcript row shows (toolSummary), LTR-isolated.
    An MCP tool has no verb and can never have one (the server set is
    per-machine): its own name, then the server as a chip. */
+/* A shell call's own one-line account of itself. Bash (and PowerShell on
+   Windows) take a `description` the model writes — «List files in Downloads» —
+   which says what the step is FOR; the command says how, in a language the
+   colleague does not read. Codex draws only this line (CODEX-REFERENCE.md §0.6).
+   The command stays in the row's tooltip and in the open card's parameters. */
+const INTENT_TOOLS = new Set(["Bash", "PowerShell"]);
+function toolIntent(name, input) {
+  const d = INTENT_TOOLS.has(name) && input?.description;
+  return typeof d === "string" && d.trim() ? d.trim() : "";
+}
+
+function intentEl(text, cls, command) {
+  // Model prose, often English inside an RTL row: isolate it, but by its own
+  // content (dir="auto") — a Persian description must still read RTL (rule 2).
+  const el = document.createElement("bdi");
+  el.className = cls + " tool-intent";
+  el.setAttribute("dir", "auto");
+  el.textContent = text;
+  if (command) el.title = String(command);
+  return el;
+}
+
 function toolLine({ name, input }) {
   const mcp = mcpName(name);
   const nodes = [document.createTextNode(
     mcp ? FA.pulseTools.mcp : FA.pulseTools[name] ?? FA.pulsePhases.tools)];
+  const intent = !mcp && toolIntent(name, input);
+  if (intent) {
+    nodes.push(intentEl(intent, "pulse-target", input?.command));
+    return nodes;
+  }
   const hint = mcp ? mcp.tool
     : input?.skill ?? input?.subagent_type ?? input?.command ?? input?.file_path
       ?? input?.path ?? input?.pattern ?? input?.url ?? input?.query;
@@ -1706,6 +1788,11 @@ function toolSummary(name, toolInput) {
     const srv = pathEl(mcp.server);
     srv.classList.add("tool-server");
     nodes.push(srv);
+  }
+  const intent = !mcp && toolIntent(name, toolInput);
+  if (intent) {
+    nodes.push(intentEl(intent, "tool-target", toolInput?.command));
+    return nodes;
   }
   // The one parameter that identifies the call, LTR-isolated. Task and Skill
   // name no file at all, so the agent or skill they dispatch is what tells the

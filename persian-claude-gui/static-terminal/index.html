@@ -38,9 +38,9 @@
       <path d="M6.9 16.6h4"/>
     </svg>
     <span class="brand" id="brand"></span>
-    <!-- THE BELL: unread notices from conversations
-         you are not looking at. Its panel is built by js/notices.js. -->
-    <button type="button" id="btn-bell" class="bell-btn" aria-expanded="false">
+    <!-- THE BELL: unread notices from conversations you are not looking at.
+         It turns the list below into the «اولویت» view (js/notices.js). -->
+    <button type="button" id="btn-bell" class="bell-btn" aria-pressed="false">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/>
@@ -317,6 +317,14 @@
       <!-- Which conversation is asking, when it is not the one on screen: one
            dialog serves every open tab (js/chrome.js). -->
       <p class="perm-source meta" dir="auto" hidden></p>
+      <!-- What is being approved (the diff, the command) sits behind this,
+           shut: the question above says what in words (js/perm.js). -->
+      <div class="perm-links">
+        <button type="button" class="perm-more" aria-expanded="false"></button>
+        <!-- Opens the note box (.perm-feedback), shut until asked for: Tab
+             opens it too. -->
+        <button type="button" class="perm-note" aria-expanded="false"></button>
+      </div>
       <pre class="perm-params"></pre>
       <!-- AskUserQuestion renders here instead of .perm-params: the CLI routes
            the model's question over the same can_use_tool pipe, so it arrives as

@@ -91,7 +91,7 @@
   --fg-prose: var(--app-primary-foreground);
   --fg-muted: var(--app-secondary-foreground);
   /* Times and counts: 4.8:1 on --bg. Not for text on --raise (3.8:1). */
-  --fg-faint: #8a8a8a;
+  --fg-faint: #959595;
   --border: var(--app-primary-border-color);
   --border-strong: var(--app-input-border);
   --accent: var(--app-claude-orange);
@@ -475,115 +475,203 @@ body.rail .layout-btn { inline-size: auto; }
   font-weight: var(--wt-title);
   text-align: center;
 }
-.bell-btn.needs .bell-count { background: var(--app-status-pending); color: #fff; }
-.bell-panel {
-  position: fixed;
-  margin: 0;
-  inline-size: min(340px, calc(100vw - 16px));
-  max-block-size: min(70vh, 520px);
-  overflow-y: auto;
-  padding: 4px;
-  border: 1px solid var(--app-input-border);
-  border-radius: var(--corner-radius-large);
-  background: var(--app-menu-background);
-  box-shadow: 0 2px 8px #00000026;
-  color: var(--app-primary-foreground);
-  font-size: var(--fs-ui);
-}
-.bell-head {
+.bell-btn.needs .bell-count { background: var(--app-status-pending); color: #1e1e1e; }
+/* The bell pressed: the sidebar is showing its «اولویت» view (notices.js). */
+.bell-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.bell-btn[aria-pressed="true"]:hover { background: var(--accent-soft); color: var(--accent); }
+
+/* THE «اولویت» VIEW. The bell swaps the sidebar's lists for one list of the
+   conversations that want something (Codex's Activity view, 2026-12-21): the
+   search and the conversation tree step aside, «گفتگوی جدید» stays. */
+#sidebar[data-view="activity"] .side-search,
+#sidebar[data-view="activity"] .side-scroll > :not(#side-activity) { display: none; }
+.act-view [hidden] { display: none; }
+.act-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 4px;
+  margin: 8px 8px 4px;
 }
-.bell-head h2 { margin: 0; font-size: var(--fs-ui); font-weight: var(--wt-title); }
-.bell-allread {
+.act-heading {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--wt-title);
+  color: var(--fg);
+}
+/* Focused only so the keyboard lands in the view when nothing is in it. */
+.act-heading:focus { outline: none; }
+/* The filter in force, beside the heading; pressing it shows everything again. */
+.act-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-meta);
+  font-weight: var(--wt-body);
+  white-space: nowrap;
+}
+.act-allread {
   margin-inline-start: auto;
-  min-height: 0;
-  padding: 2px 8px;
+  min-height: 24px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--r-chip);
   background: none;
   color: var(--fg-muted);
+  font: inherit;
   font-size: var(--fs-meta);
   font-weight: var(--wt-body);
+  white-space: nowrap;
 }
-.bell-allread:hover { background: var(--app-ghost-button-hover-background); color: var(--fg); }
-.bell-list { list-style: none; margin: 0; padding: 0; }
-.bell-empty { padding: 8px 8px; color: var(--fg-faint); }
-.bell-row {
-  inline-size: 100%;
+.act-filter {
+  flex: none;
   display: grid;
-  grid-template-columns: 1em minmax(0, 1fr) auto;
-  grid-template-areas: "g t w" "g k k";
-  align-items: baseline;
-  column-gap: 8px;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
   min-height: 0;
-  padding: 4px 8px;
+  padding: 0;
   border: 0;
   border-radius: var(--r-row);
   background: none;
   color: var(--fg-muted);
+}
+/* With «همه خوانده شد» hidden the filter still sits at the row's end. */
+.act-allread[hidden] + .act-filter { margin-inline-start: auto; }
+.act-allread:hover, .act-filter:hover, .act-filter[aria-expanded="true"] {
+  background: var(--app-ghost-button-hover-background);
+  color: var(--fg);
+}
+.act-chip:hover { background: var(--app-ghost-button-hover-background); }
+:is(.act-chip, .act-allread, .act-filter, .act-next, .act-showall):focus-visible {
+  outline: 1px solid var(--app-focus-border);
+  outline-offset: 1px;
+}
+
+/* A group per state, most urgent first: the heading says the state once, so
+   the rows under it carry only which conversation and where. */
+.act-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 8px 4px;
+  font-size: var(--fs-meta);
+  font-weight: var(--wt-title);
+  line-height: 18px;
+  color: var(--fg-faint);
+}
+.act-group[data-state="waiting"] { color: var(--st-wait); }
+.act-group[data-state="error"] { color: var(--st-err); }
+.act-rows { list-style: none; margin: 0; padding: 0; }
+.act-item {
+  inline-size: 100%;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-areas: "d t w" ". m m";
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 2px;
+  min-height: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  color: var(--fg);
   font: inherit;
+  font-size: var(--fs-ui);
   font-weight: var(--wt-body);
   text-align: start;
 }
-.bell-row:hover:not(:disabled), .bell-row:focus-visible { background: var(--app-list-hover-background); outline: none; }
-.bell-row.unread { color: var(--app-primary-foreground); }
-.bell-row.unread .bell-title { font-weight: var(--wt-title); }
-.bell-row:disabled { opacity: .55; cursor: default; }
-.bell-glyph { grid-area: g; font-size: 12px; }
-.bell-row[data-kind="needs"] .bell-glyph { color: var(--st-wait); }
-.bell-row[data-kind="failed"] .bell-glyph { color: var(--st-err); }
-.bell-row[data-kind="done"] .bell-glyph { color: var(--app-status-busy); }
-.bell-row.unread .bell-glyph { color: var(--app-status-unread); }
-.bell-title { grid-area: t; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bell-what { grid-area: k; font-size: var(--fs-meta); color: var(--fg-muted); }
-.bell-when { grid-area: w; font-size: var(--fs-meta); color: var(--fg-faint); }
-/* The Activity panel's state half (notices.js paintNow): the filter row, two
-   quiet sub-headings, live rows in the notice rows' grid, and the Alt+J line. */
+.act-item:hover:not(:disabled), .act-item:focus-visible { background: var(--app-list-hover-background); outline: none; }
+.act-item:focus-visible { box-shadow: inset 0 0 0 1px var(--app-focus-border); }
+.act-item:disabled { opacity: .55; cursor: default; }
+.act-item.unread .act-title { font-weight: var(--wt-title); }
+.act-title { grid-area: t; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-when { grid-area: w; font-size: var(--fs-meta); color: var(--fg-faint); white-space: nowrap; }
+.act-meta {
+  grid-area: m;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: var(--fg-faint);
+  text-align: start;
+}
+.act-meta:empty { display: none; }
+/* The same shapes and colours as the conversation rows' dots (.tab-dot). */
+.act-dot { grid-area: d; justify-self: center; font-size: 0; }
+.act-dot::before { content: "●"; font-size: 10px; line-height: 1; }
+.act-dot[data-state="waiting"] { color: var(--st-wait); animation: ag-pulse 2s var(--ease-breathe) infinite; }
+.act-dot[data-state="waiting"]::before { content: "◉"; }
+.act-dot[data-state="error"] { color: var(--st-err); }
+.act-dot[data-state="error"]::before { content: "⊘"; }
+.act-dot[data-state="ready"] { color: var(--app-status-unread); }
+.act-dot[data-state="running"] { color: var(--st-run); animation: ag-pulse 2s var(--ease-breathe) infinite; }
+@media (prefers-reduced-motion: reduce) { .act-dot { animation: none !important; } }
+
+/* Nothing wants you: said as calm news, not as a missing list. */
+.act-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  text-align: center;
+}
+.act-empty-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.act-empty-icon svg { inline-size: 16px; block-size: 16px; }
+.act-empty-line { margin: 4px 0 0; font-size: var(--fs-ui); font-weight: var(--wt-title); color: var(--fg); }
+.act-empty-why { margin: 0; max-inline-size: 28ch; font-size: var(--fs-meta); line-height: 1.7; color: var(--fg-muted); }
+.act-showall {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-row);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-meta);
+}
+.act-showall:hover { background: var(--app-ghost-button-hover-background); }
+
+/* Alt+J said where the waiting rows are, and pressable here. */
+.act-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  inline-size: calc(100% - 16px);
+  min-height: 32px;
+  margin: 12px 8px 4px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-row);
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--fs-meta);
+}
+.act-next:hover { background: var(--app-ghost-button-hover-background); color: var(--fg); }
+.act-next kbd { font: inherit; unicode-bidi: isolate; color: var(--fg-faint); }
+
 /* A pane title opens the conversation's menu (Desktop's title ⌄). */
 .topbar-title[role="button"] { cursor: pointer; border-radius: var(--r-chip); }
 .topbar-title[role="button"]:hover { background: var(--app-list-hover-background); }
 .topbar-title[role="button"]:focus-visible { outline: 1px solid var(--app-focus-border); outline-offset: 1px; }
 .title-rename { min-inline-size: 0; inline-size: min(320px, 50%); }
-.ntc-filter { margin: 4px 8px 8px; grid-auto-columns: auto; }
-/* A count beside its word, never under it: the cells size to their text. */
-.ntc-filter .ns-opt { white-space: nowrap; }
-.ntc-sub {
-  margin: 8px 8px 4px;
-  color: var(--fg-muted);
-  font-size: var(--fs-meta);
-  font-weight: var(--wt-body);
-}
-.ntc-sub[hidden] { display: none; }
-.ntc-list { list-style: none; margin: 0; padding: 0; }
-.ntc-row {
-  inline-size: 100%;
-  display: grid;
-  grid-template-columns: 1em minmax(0, 1fr) auto;
-  grid-template-areas: "g t k";
-  align-items: baseline;
-  column-gap: 8px;
-  min-height: 0;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: var(--r-row);
-  background: none;
-  color: var(--app-primary-foreground);
-  font: inherit;
-  text-align: start;
-}
-.ntc-row:hover, .ntc-row:focus-visible { background: var(--app-list-hover-background); outline: none; }
-.ntc-row[data-status="waiting"] .bell-glyph { color: var(--st-wait); }
-.ntc-row[data-status="running"] .bell-glyph { color: var(--app-status-busy); }
-.ntc-row[data-status="error"] .bell-glyph { color: var(--st-err); }
-.ntc-hint {
-  margin: 8px 8px 4px;
-  color: var(--fg-muted);
-  font-size: var(--fs-meta);
-}
-.ntc-hint kbd { font: inherit; unicode-bidi: isolate; }
 
 /* The pane a notice jumped to says "here" once: a 2px ring that fades out.
    Reduced motion keeps the ring for the same 700ms and drops the fade. */
@@ -2143,6 +2231,42 @@ details.card.run > summary::after {
   transition: transform var(--dur) var(--ease);
 }
 details.card.run[open] > summary::after { transform: rotate(-90deg); }
+/* A SETTLED TURN'S STEPS, FOLDED (render.js foldTurn; Codex's «Worked for 8m
+   18s ›»). Shut: one muted line with the run's chevron. Open: the steps in
+   the column's own rhythm, the same gap the log puts between its rows. */
+details.turn-fold { display: flex; flex-direction: column; }
+details.turn-fold > summary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  color: var(--fg-muted);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+details.turn-fold > summary::-webkit-details-marker { display: none; }
+details.turn-fold > summary:hover { color: var(--fg); }
+details.turn-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+details.turn-fold > summary::after {
+  content: "‹";
+  flex: none;
+  font-size: 16px;
+  line-height: 1;
+  transition: transform var(--dur) var(--ease);
+}
+details.turn-fold[open] > summary::after { transform: rotate(-90deg); }
+.turn-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--log-gap);
+  margin-block-start: var(--log-gap);
+}
+.turn-fold-body > * { flex: none; }
+/* Focus view folds turns its own way and opens these (focus.js rowsOf). */
+.focus-view details.turn-fold > summary { display: none; }
+.focus-view .turn-fold-body { margin-block-start: 0; }
 .run-text { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-name { color: inherit; }
 .run-stat { flex: none; display: inline-flex; gap: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -2227,6 +2351,7 @@ details.card.run > .card-body > .msg.agent-note { padding: 8px 12px; }
   list-style: none;
 }
 .ch-file > summary::-webkit-details-marker { display: none; }
+.ch-group > summary:hover { color: var(--fg); }
 .ch-file > summary:hover { background: var(--app-list-hover-background); }
 .ch-file[open] > summary { background: var(--app-list-active-background); color: var(--app-list-active-foreground); }
 /* PHYSICAL on purpose: .diff-stat is direction:ltr, so its own logical
@@ -4015,7 +4140,7 @@ button.round {
    filled `button.danger` above wins over `.kebab-item`'s `background: none`,
    and coral text on a coral fill rendered the row as a blank slab. Declared
    BEFORE :hover so hover still repaints it. */
-.kebab-item.danger { color: var(--danger); background: none; }
+.kebab-item.danger { color: var(--app-diff-deletion-foreground); background: none; }
 /* VS Code menu selection: #0078D4 under white. */
 .kebab-item:hover, .kebab-item:focus-visible { background: var(--app-menu-selection-background); color: var(--app-menu-selection-foreground); outline: none; }
 
@@ -4768,26 +4893,28 @@ button.ag-row:hover, button.ag-row:focus-visible { background: var(--surface); c
 .tk-top { display: flex; align-items: flex-start; gap: 12px; }
 .tk-title { flex: 1; min-inline-size: 0; color: var(--fg); }
 .tk-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
-           color: var(--fg-muted); font-size: 12px; }
+           color: #b6b6b6; font-size: 12px; }
 .tk-kind { color: var(--fg); }
 .tk-model { color: var(--fg); background: none; padding: 0; }
 .tk-now { color: var(--fg-muted); }
 .tk-view, .tk-finished, .tk-clear, .tk-stop {
-  min-height: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+  min-height: 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .tk-view { align-self: flex-start; padding: 0; color: var(--app-mention-chip-foreground); font-size: 12px; }
-.tk-view:hover { text-decoration: underline; }
-.tk-stop { flex: none; inline-size: 22px; block-size: 22px; border: 1px solid var(--border);
+.tk-view:hover { text-decoration: underline; background: none; }
+.tk-finished:hover { background: none; color: var(--fg); }
+.tk-stop { flex: none; inline-size: 24px; block-size: 24px; border: 1px solid var(--border);
            border-radius: 6px; position: relative; }
-.tk-stop::before { content: ""; position: absolute; inset: 6px; border-radius: 4px;
+.tk-stop { display: grid; place-items: center; }
+.tk-stop::before { content: ""; inline-size: 8px; block-size: 8px; border-radius: 2px;
                    background: var(--fg-muted); }
 .tk-stop:hover { background: var(--surface-2); }
-.tk-stop:hover::before { background: var(--fg); }
+.tk-stop:hover::before { background: var(--app-diff-deletion-foreground); }
 .tk-finished-row { display: flex; align-items: center; justify-content: space-between; padding-top: 4px; }
 .tk-finished { padding: 2px; color: var(--fg-muted); font-size: 12px; }
 .tk-finished::after { content: " ‹"; }
 .tk-finished[aria-expanded="true"]::after { content: " ⌄"; }
 .tk-clear { inline-size: 24px; block-size: 24px; border-radius: 6px; color: var(--fg-muted); }
-.tk-clear::before { content: "🗑"; filter: grayscale(1); font-size: 12px; }
+.tk-clear { display: grid; place-items: center; }
 .tk-clear:hover { background: var(--surface-2); color: var(--fg); }
 .tk-view:focus-visible, .tk-finished:focus-visible, .tk-clear:focus-visible, .tk-stop:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -4948,6 +5075,64 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* THE LIGHT CARD (Codex's approval, CODEX-REFERENCE.md §0.6; 2026-12-21).
+   The header line, then ONE plain question in the body's weight, then the
+   answers as a row of buttons; the diff or command waits behind «نمایش
+   جزئیات». The keyboard is unchanged — digits, ↑↓, Enter, Esc, Tab — so the
+   key hint line goes: each button carries its own digit, and Esc its key.
+   A plan keeps its body and a question its own layout. */
+.perm .perm-head { order: -2; }
+.perm:not(.asking):not(.planning) .perm-proceed {
+  order: -1;
+  display: block;
+  margin: 8px 0 4px;
+  color: var(--fg);
+  font-size: var(--fs-body);
+  font-weight: var(--wt-strong);
+  line-height: var(--lh-fa);
+}
+.perm-proceed .path { font-weight: var(--wt-strong); }
+.perm-links { display: flex; gap: 16px; align-items: baseline; }
+.perm.asking .perm-links { display: none; }
+.perm-more,
+.perm-note {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.perm-more::after {
+  content: "‹";
+  font-size: 14px;
+  line-height: 1;
+  transition: transform var(--dur) var(--ease);
+}
+.perm-more[aria-expanded="true"]::after { transform: rotate(-90deg); }
+.perm-more:hover, .perm-note:hover { color: var(--fg); }
+.perm-more:focus-visible,
+.perm-note:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.perm-note[hidden] { display: none; }
+.perm-note[aria-expanded="true"] { color: var(--fg); }
+/* The note box waits for Tab or «نوشتن توضیح» (perm.js showNote). */
+.perm:not(.asking):not(.with-note) .perm-feedback { display: none; }
+.perm-more[hidden],
+.perm.planning .perm-more,
+.perm.asking .perm-more { display: none; }
+.perm:not(.planning):not(.asking):not(.show-params) .perm-params { display: none; }
+.perm.show-params .perm-params { margin-block-start: 4px; }
+.perm:not(.asking) .perm-foot { display: none; }
+.perm:not(.asking) .perm-opts { margin-block-start: 8px; }
+.perm:not(.asking) .perm-opts .opts { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.perm:not(.asking) .opt { flex: 0 1 auto; min-inline-size: 0; padding: 4px 12px; }
 
 /* The question's header tabs (perm.js renderQuestions), the extension's
    navigationBar: one question on screen at a time. */
@@ -5414,6 +5599,9 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
 /* usageTrack: the #454545 track, 6px (8px for context), 3px corners. */
 .bar-context, .bar-meter {
   display: flex;
+  /* The whole track, always: shrunk to its fill, 31% and 21% both read as full. */
+  inline-size: 100%;
+  box-sizing: border-box;
   block-size: 6px;
   border-radius: 4px;
   overflow: hidden;
@@ -5425,6 +5613,7 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
 .bar-context-act { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 2px; }
 .bar-detail { margin-block-start: 4px; color: var(--fg-muted); font-size: var(--fs-meta, 12px); }
 .bar-detail > summary { cursor: pointer; }
+.bar-detail > summary:hover { color: var(--fg); }
 .bar-cats { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
 .bar-cats li { display: flex; align-items: center; gap: 8px; }
 .bar-cats li > :nth-child(2) { flex: 1; }
@@ -5656,7 +5845,7 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
   cursor: pointer;
 }
 .change-undo-btn:hover, .change-undo-btn:focus-visible { background: var(--surface-2); }
-.change-undo-btn.is-danger { color: var(--danger); border-color: currentColor; }
+.change-undo-btn.is-danger { color: var(--app-diff-deletion-foreground); border-color: currentColor; }
 .change-undo-btn:disabled { opacity: .6; cursor: default; }
 
 /* pcg-lw0. The row under a turn's LAST message is always drawn, in flow and
@@ -5829,10 +6018,10 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
    A turn's process rows fold behind its first one, which keeps its place and
    says only how many steps it holds. Nothing else moves: the rows are still
    in the log, hidden, so the renderer's own sibling reads stay true. */
-body.focus-view .log > .focus-proc:not(.focus-head):not(.focus-open) { display: none; }
-body.focus-view .log > .focus-head:not(.focus-open) > :not(summary) { display: none; }
-body.focus-view .log > .focus-head:not(.focus-open) > summary > * { display: none; }
-body.focus-view .log > .focus-head:not(.focus-open) > summary::after {
+body.focus-view :is(.log, .turn-fold-body) > .focus-proc:not(.focus-head):not(.focus-open) { display: none; }
+body.focus-view :is(.log, .turn-fold-body) > .focus-head:not(.focus-open) > :not(summary) { display: none; }
+body.focus-view :is(.log, .turn-fold-body) > .focus-head:not(.focus-open) > summary > * { display: none; }
+body.focus-view :is(.log, .turn-fold-body) > .focus-head:not(.focus-open) > summary::after {
   content: attr(data-focus-label);
   color: var(--fg-faint);
   font-size: var(--fs-meta);
@@ -6056,11 +6245,12 @@ body.focus-view .log > .focus-head:not(.focus-open) > summary::after {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: #e39981;
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
 }
+#servers button.link:hover, .lock-box button.link:hover { background: none; color: var(--fg); }
 .server-field { display: grid; gap: 4px; margin-block-end: 8px; }
 .server-field .login-code { inline-size: 100%; box-sizing: border-box; }
 .server-log {

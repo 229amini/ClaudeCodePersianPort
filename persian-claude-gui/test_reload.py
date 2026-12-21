@@ -1,7 +1,7 @@
 """Reload gate (R1 / bead pcg-1ug): a reloaded window still shows its transcript.
 
-BOTH EDITIONS, one file, the same `PCG_UI` convention every other static-reading
-gate uses - unset is the web edition, `PCG_UI=terminal` is the other one.
+One edition since the web edition was retired (2026-12-21); `PCG_UI` is read
+the way every other static-reading gate reads it (PCG_UI=web maps to it).
 
 WHAT IT PROVES. A conversation's rows have two sources and only one of them
 survives a reload: live events go through the hub, whose per-tab backlog is
@@ -26,8 +26,7 @@ point is to let the page boot itself - loadTabs -> applyTabs -> placeIn -> the
 backfill. What the stub removes is the hub replay, which for a resumed session
 is exactly the nothing this bead is about.
 
-    python persian-claude-gui\\test_reload.py                          (web)
-    set PCG_UI=terminal && python persian-claude-gui\\test_reload.py   (terminal)
+    python persian-claude-gui\\test_reload.py
 """
 
 from __future__ import annotations
@@ -47,10 +46,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from server import EDITIONS, PROJECTS_DIR, transcript_dir  # noqa: E402
+from server import EDITIONS, edition_of, PROJECTS_DIR, transcript_dir  # noqa: E402
 from test_layout import boot_server, find_edge, hold_sse, measure  # noqa: E402
 
-EDITION = os.environ.get("PCG_UI", "web")
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 PROBE = STATIC / "_reload_probe.html"
 
@@ -69,9 +68,9 @@ TURNS = 20
 # and the first message has to come back through «پیام‌های قبلی».
 FILLER_REPEATS = 700
 
-# The setup pair, four per page load, and - terminal only - the older page per
-# load and the rail on the reload; the web edition has neither.
-CHECKS = 2 + 2 * 4 + (3 if EDITION == "terminal" else 0)
+# The setup pair, four per page load, the older page per load and the rail on
+# the reload.
+CHECKS = 2 + 2 * 4 + 3
 
 
 def transcript_lines(cwd: Path) -> str:
@@ -242,7 +241,7 @@ def main() -> int:
         # the reload the bead is about, and it must be no different.
         for at in (1, 2):
             # The reload is also the load that carries a saved layout.
-            if at == 2 and EDITION == "terminal":
+            if at == 2:
                 write_probe(RAIL_SEED)
             # pcg-998: on a busy machine (other gates running beside this one)
             # the virtual-time budget can run out before the page's first
@@ -271,24 +270,20 @@ def main() -> int:
             if m["home"]:
                 bad.append(f"{where}: the home greeting is showing over an open "
                            "conversation")
-            if EDITION == "terminal":
-                if m.get("said") or not m.get("answered") or not m.get("earlier"):
-                    bad.append(f"{where}: expected the last page only, with «پیام‌های "
-                               f"قبلی» above it (said={m.get('said')}, "
-                               f"earlier={m.get('earlier')}, {m['text'][:80]!r})")
-                if not m.get("saidAfter"):
-                    bad.append(f"{where}: the older pages never brought the first "
-                               "message back")
-            elif not (m.get("said") and m.get("answered")):
-                bad.append(f"{where}: the rows are not this session's "
-                           f"({m['text'][:120]!r})")
+            if m.get("said") or not m.get("answered") or not m.get("earlier"):
+                bad.append(f"{where}: expected the last page only, with «پیام‌های "
+                           f"قبلی» above it (said={m.get('said')}, "
+                           f"earlier={m.get('earlier')}, {m['text'][:80]!r})")
+            if not m.get("saidAfter"):
+                bad.append(f"{where}: the older pages never brought the first "
+                           "message back")
             if not m.get("tall"):
                 bad.append(f"{where}: the transcript fits the column, so where "
                            "it opened proves nothing - make TURNS bigger")
             elif m.get("gap", 1e9) > 80:
                 bad.append(f"{where}: the conversation opened {m.get('gap')} px "
                            "above its newest message (pcg-256)")
-            if at == 2 and EDITION == "terminal" and not m.get("rail"):
+            if at == 2 and not m.get("rail"):
                 bad.append(f"{where}: the sidebar came back as the tree - the "
                            "rail state in pcg.layout did not survive the reload")
             print(f"  {where}: {m['rows']} rows, home={m['home']}, "

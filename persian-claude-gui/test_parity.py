@@ -1,4 +1,4 @@
-r"""VS Code extension parity gate (pcg-ahh; both editions since pcg-cpn).
+r"""VS Code extension parity gate (pcg-ahh).
 
 The user's ask, 2026-10-04, after the app was compared with the Claude Code
 VS Code extension: build the five gaps that matter most, in order.
@@ -11,8 +11,8 @@ VS Code extension: build the five gaps that matter most, in order.
      something the person said with its words back in the prompt;
   5. Focus view: each turn's steps behind one row (Ctrl+Alt+F, /focus).
 
-Every section runs on both editions (PCG_UI=web|terminal, terminal by default),
-and focus.js is one file in two places. Free: no CLI, no login. Every route is
+One edition since the web edition was retired (2026-12-21; PCG_UI=web maps
+to it). Free: no CLI, no login. Every route is
 stubbed inside the real index.html.
 
     python persian-claude-gui\test_parity.py
@@ -30,9 +30,9 @@ sys.path.insert(0, str(HERE))
 
 from test_layout import boot_server, find_edge, hold_sse, measure  # noqa: E402
 
-from server import EDITIONS  # noqa: E402
+from server import EDITIONS, edition_of  # noqa: E402
 
-EDITION = os.environ.get("PCG_UI", "terminal")
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 PROBE = STATIC / "_parity_probe.html"
 
@@ -260,19 +260,31 @@ const hits = () => [...nav.querySelectorAll(".search-hits li[data-session]")]
   };
   const todo = (id, content) => ({ type: "tool_use", id, name: "TodoWrite",
     input: { todos: [{ content, status: "pending", activeForm: content }] } });
-  const bash = (id) => ({ type: "tool_use", id, name: "Bash", input: { command: "ls " + id } });
+  const bash = (id, description) => ({ type: "tool_use", id, name: "Bash",
+    input: description ? { command: "ls " + id, description } : { command: "ls " + id } });
   await turn("f1", "نوبت یک", [todo("td1", "کار کهنه"), bash("b1"), { result: "b1" },
                                 { type: "text", text: "میانهٔ پاسخ" },
                                 bash("b2"), { result: "b2" }, bash("b3"), { result: "b3" },
                                 { type: "text", text: "پایان پاسخ یک" }]);
-  await turn("f2", "نوبت دو", [bash("b4"), { result: "b4" }, todo("td2", "کار تازه"),
+  await turn("f2", "نوبت دو", [bash("b4", "List the folder"), { result: "b4" }, todo("td2", "کار تازه"),
                                 { type: "text", text: "پایان پاسخ دو" }]);
   await sleep(60);
   const log = logOf(T);
   const shown = (el) => !!el && getComputedStyle(el).display !== "none";
-  const rows = () => [...log.children];
+  // A settled turn's steps sit inside its fold on the terminal edition
+  // (render.js foldTurn); Focus view counts them as the turn's own rows.
+  const rows = () => [...log.children].flatMap((el) => el.matches("details.turn-fold")
+    ? [...el.querySelector(":scope > .turn-fold-body").children] : [el]);
   const runs = () => rows().filter((el) => el.matches("details.run"));
   const todos = () => rows().filter((el) => el.matches("details.card.todos"));
+  // Terminal: each settled turn folded shut under one line, its answer open;
+  // a shell row says what the step is for, the command in its tooltip.
+  const folds = [...log.querySelectorAll(":scope > details.turn-fold")];
+  out.folds = folds.length ? { n: folds.length, shut: folds.every((f) => !f.open),
+    head: folds[0].querySelector(":scope > summary")?.textContent ?? "",
+    answersOut: [...log.querySelectorAll(":scope > .msg.assistant")].map((m) => m.textContent).join("|") } : null;
+  const intent = log.querySelector(".tool-intent");
+  out.intent = intent ? intent.textContent + " / " + intent.title : "";
   out.offAll = rows().filter((el) => el.matches("details.run, details.card.todos")).every(shown);
   document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF", key: "f",
     ctrlKey: true, altKey: true, bubbles: true, cancelable: true }));
@@ -352,6 +364,16 @@ const hits = () => [...nav.querySelectorAll(".search-hits li[data-session]")]
   await sleep(40);
   out.descInHead = dlg().querySelector(".perm-tool .perm-desc")?.textContent ?? "";
   out.descInBox = !!dlg().querySelector(".perm-params")?.textContent.includes("Run the tests");
+  // The terminal edition's light card (2026-12-21, Codex's approval): one
+  // plain question, the command behind «نمایش جزئیات», shut until asked for.
+  const more = dlg().querySelector(".perm-more");
+  if (more) {
+    const params = () => getComputedStyle(dlg().querySelector(".perm-params")).display;
+    out.light = { q: dlg().querySelector(".perm-proceed")?.textContent ?? "",
+                  shut: params() === "none", more: more.textContent, shown: !more.hidden };
+    more.click(); await sleep(30);
+    out.light.opened = params() !== "none" && more.getAttribute("aria-expanded") === "true";
+  }
   out.compWhileOpen = comp();
   await esc();
   out.compAfter = comp();
@@ -437,10 +459,6 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
     def check(name: str, ok: bool, detail: str = "") -> None:
         out.append((name, bool(ok), detail))
 
-    a = (HERE / "static" / "js" / "focus.js").read_bytes()
-    b = (HERE / "static-terminal" / "js" / "focus.js").read_bytes()
-    check("js/focus.js is the same file in both editions", a == b)
-
     # 1. search and rename
     check("the sidebar has a search field named in Persian", m.get("placeholder"))
     check("a search ignores the half-space and finds an archived project's conversation",
@@ -472,25 +490,15 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
 
     # 3. the approve-all posture
     names = m.get("postureNames") or []
-    # The web edition has no terminal state line, so no state-line string.
-    if EDITION == "web":
-        names = [n for n in names if n is not None]
     check("the approve-all posture and its state line never say «خودکار»",
-          len(names) == (1 if EDITION == "web" else 2)
+          len(names) == 2
           and all(n and "خودکار" not in n for n in names)
           and m.get("cliAuto") not in names, f"{names}")
-    web = (HERE / "static" / "strings.fa.js").read_text(encoding="utf-8")
-    check("...in the web edition too", 'postureAutoApprove: "تأیید همه"' in web)
-    web_help, term_help = [(HERE / d / "help.html").read_text(encoding="utf-8")
-                           for d in ("static", "static-terminal")]
-    # Since 2026-12-18 the terminal edition also offers the CLI's OWN auto mode
-    # as «خودکار» (server.py POSTURES "auto"), a separate row from «تأیید همه».
-    # The web edition has no such row, so its guide still says the two differ.
-    check("both guides name it «تأیید همه»; the web one says it is not the CLI's "
-          "Auto, the terminal one lists «خودکار» (the CLI's Auto) as its own row",
-          "<b>تأیید همه</b>" in web_help and "<li><b>خودکار</b>" not in web_help
-          and "این حالت «خودکار» خود کلاد نیست" in web_help
-          and "<li><b>تأیید همه</b>" in term_help and "<li><b>خودکار</b>" in term_help
+    term_help = (STATIC / "help.html").read_text(encoding="utf-8")
+    # Since 2026-12-18 the edition also offers the CLI's OWN auto mode as
+    # «خودکار» (server.py POSTURES "auto"), a separate row from «تأیید همه».
+    check("the guide names it «تأیید همه» and lists «خودکار» (the CLI's Auto) as its own row",
+          "<li><b>تأیید همه</b>" in term_help and "<li><b>خودکار</b>" in term_help
           and "نگهبان" in term_help.split("<li><b>خودکار</b>")[1].split("</li>")[0])
 
     # 4. fork from a message
@@ -556,6 +564,18 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
     check("a shell call's description sits in the header, not in the command box",
           m.get("descInHead") == "Run the tests" and m.get("descInBox") is False,
           f"head {m.get('descInHead')!r}, in box {m.get('descInBox')}")
+    fo = m.get("folds") or {}
+    check("[terminal] a settled turn's steps fold shut under one line; the answers stay out",
+          fo.get("n") == 2 and fo.get("shut")
+          and ("مرحلهٔ کار" in fo.get("head", "") or "کار کرد" in fo.get("head", "")) and "پایان پاسخ یک" in fo.get("answersOut", "")
+          and "میانهٔ پاسخ" not in fo.get("answersOut", ""), f"{fo!r}")
+    check("[terminal] a shell row shows its description, the command in the tooltip",
+          m.get("intent") == "List the folder / ls b4", repr(m.get("intent")))
+    lt = m.get("light") or {}
+    check("[terminal] the light card asks one plain question; the command waits behind «نمایش جزئیات»",
+          "این فرمان را اجرا کند" in lt.get("q", "") and lt.get("shut") and lt.get("shown")
+          and lt.get("more") == "نمایش جزئیات" and lt.get("opened"),
+          f"{lt!r}")
     check("the prompt is hidden while a request is open and back after it",
           m.get("compWhileOpen") == "none" and m.get("compAfter") not in (None, "none"),
           f"{m.get('compWhileOpen')!r} -> {m.get('compAfter')!r}")

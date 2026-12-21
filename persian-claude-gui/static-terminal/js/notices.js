@@ -1,10 +1,17 @@
 /* ============================================================================
-   The notification centre.
+   The notification centre: the bell, and the sidebar's «اولویت» view.
 
    With up to six conversations running, "which one needs me?" is the question
    the window has to answer without being asked. A notice is made when a turn
    ends, fails, or stops to ask permission in a conversation the reader is NOT
-   looking at; the bell counts the unread ones and its panel jumps to the pane.
+   looking at; the bell counts the unread ones.
+
+   The bell does not open a floating panel. As in Codex's Activity view
+   (CODEX-REFERENCE.md §1, user decision 2026-12-21) it turns the sidebar's
+   list into ONE list of the conversations that want something, most urgent
+   first: waiting on you, failed, answered while you were elsewhere, working.
+   One row per conversation, never a notice and a state row saying the same
+   thing twice. The bell again (or Esc, or Alt+B) gives the list back.
 
    Window memory only (cap 50): a notice is about something that happened
    while this window was open. A reload does not bring them back, and a
@@ -12,129 +19,163 @@
    RE-RENDERS every finished turn").
 
    Everything it needs from the grid comes through the bridge app.js hands in:
-   app.js is the entry module and nothing may import it.
+   app.js is the entry module and nothing may import it. The open
+   conversations' states come from chrome.js, which says when they change with
+   a `pcg:tabs` event on document.
    ========================================================================= */
 
-import { relWhen, openTabStates } from "./chrome.js";
-import { cssPx } from "./prefs.js";
+import { relWhen, openTabStates, kebabMenu, nextWaiting } from "./chrome.js";
 
 const FA = window.STRINGS;
 const CAP = 50;
-const GLYPH = { needs: "◉", failed: "⊘", done: "●" };
-// The Activity panel's filter (Codex): a notice kind belongs to a state.
-const STATE_GLYPH = { waiting: "◉", running: "●", error: "⊘" };
-const KIND_STATE = { needs: "waiting", failed: "error", done: "" };
-const FILTERS = ["all", "waiting", "running", "error"];
-let filter = "all";
-let seg = null;
-let nowList = null;
-let nowTitle = null;
-let histTitle = null;
+// Most urgent first; also the filter menu's order after «همه».
+const ORDER = ["waiting", "error", "ready", "running"];
+const KIND_STATE = { needs: "waiting", failed: "error", done: "ready" };
+const ICON_FILTER = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" '
+  + 'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'
+  + '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/>'
+  + '<circle cx="9" cy="17" r="2"/></svg>';
+const ICON_CALM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" '
+  + 'stroke="currentColor" stroke-width="2.2" stroke-linecap="round" '
+  + 'stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 let bridge = null;
 let bell = null;
 let count = null;
-let panel = null;
+let sidebar = null;
+let view = null;
 let list = null;
+let allRead = null;
+let chip = null;
+let next = null;
+let filter = "all";
+let railed = false;          // the bell widened a collapsed sidebar to show this
+let ticker = 0;
 let notices = [];            // newest first
 let seq = 0;
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+const fa = (n) => n.toLocaleString("fa-IR");
 
 export function initNotices(b) {
   bridge = b;
   bell = document.getElementById("btn-bell");
-  if (!bell) return;          // spec-test.html has no sidebar
+  sidebar = document.getElementById("sidebar");
+  const scroll = sidebar?.querySelector(".side-scroll");
+  if (!bell || !scroll) return;          // spec-test.html has no sidebar
   count = bell.querySelector(".bell-count");
-  bell.title = FA.bellTitle;
-  bell.setAttribute("aria-label", FA.bellTitle);
 
-  panel = document.createElement("div");
-  panel.id = "bell-panel";
-  panel.className = "bell-panel";
-  panel.popover = "auto";
-  panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", FA.bellTitle);
-  const head = document.createElement("div");
-  head.className = "bell-head";
-  const title = document.createElement("h2");
-  title.textContent = FA.bellTitle;
-  const allRead = document.createElement("button");
+  view = el("section", "act-view");
+  view.id = "side-activity";
+  view.hidden = true;
+  view.setAttribute("aria-labelledby", "act-heading");
+
+  const head = el("div", "act-head");
+  const heading = el("h2", "act-heading", FA.activityTitle);
+  heading.id = "act-heading";
+  heading.tabIndex = -1;
+  // The filter in force, said beside the heading so an emptier list is never
+  // a mystery; pressing it goes back to «همه».
+  chip = el("button", "act-chip");
+  chip.type = "button";
+  chip.hidden = true;
+  chip.addEventListener("click", () => setFilter("all"));
+  allRead = el("button", "act-allread", FA.noticesAllRead);
   allRead.type = "button";
-  allRead.className = "bell-allread";
-  allRead.textContent = FA.noticesAllRead;
   allRead.addEventListener("click", () => {
     for (const n of notices) n.read = true;
     paint();
   });
-  head.append(title, allRead);
-  // One row of state filters, Codex's Activity view: which conversations
-  // are waiting on you, working, or failed.
-  seg = document.createElement("div");
-  seg.className = "ns-seg ntc-filter";
-  seg.setAttribute("role", "group");
-  for (const key of FILTERS) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "ns-opt";
-    b.dataset.key = key;
-    b.addEventListener("click", () => { filter = key; paint(); });
-    seg.append(b);
-  }
-  nowTitle = document.createElement("h3");
-  nowTitle.className = "ntc-sub";
-  nowTitle.textContent = FA.activityNow;
-  nowList = document.createElement("ul");
-  nowList.className = "ntc-list";
-  histTitle = document.createElement("h3");
-  histTitle.className = "ntc-sub";
-  histTitle.textContent = FA.activityHistory;
-  list = document.createElement("ul");
-  list.className = "bell-list";
-  // The key that does this from anywhere, said where the waiting rows are.
-  const hint = document.createElement("p");
-  hint.className = "ntc-hint";
-  const kbd = document.createElement("kbd");
-  kbd.dir = "ltr";
-  kbd.textContent = FA.activityNextKey;
-  // The words first, the chord at the end of the line (as «بستن (Esc)»).
-  hint.append(FA.activityNext + " ", kbd);
-  panel.append(head, seg, nowTitle, nowList, histTitle, list, hint);
-  document.body.append(panel);
+  const filterBtn = el("button", "act-filter");
+  filterBtn.type = "button";
+  filterBtn.innerHTML = ICON_FILTER;
+  filterBtn.title = FA.activityFilterTitle;
+  filterBtn.setAttribute("aria-label", FA.activityFilterTitle);
+  const menu = kebabMenu(filterItems, filterBtn)[1];
+  head.append(heading, chip, allRead, filterBtn, menu);
 
-  bell.setAttribute("aria-controls", panel.id);
-  bell.addEventListener("click", togglePanel);
-  panel.addEventListener("toggle", (e) => {
-    bell.setAttribute("aria-expanded", String(e.newState === "open"));
+  list = el("div", "act-list");
+  // The key that does this from anywhere, as a button that does it here.
+  next = el("button", "act-next");
+  next.type = "button";
+  const kbd = el("kbd", null, FA.activityNextKey);
+  kbd.dir = "ltr";
+  next.append(FA.activityNext + " ", kbd);
+  next.addEventListener("click", () => nextWaiting());
+  view.append(head, list, next);
+  scroll.append(view);
+
+  view.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    closeView();
+    bell.focus();
   });
+  bell.setAttribute("aria-controls", view.id);
+  bell.setAttribute("aria-pressed", "false");
+  bell.addEventListener("click", togglePanel);
+  document.addEventListener("pcg:tabs", () => { if (isOpen()) paint(); });
   paint();
 }
 
+function isOpen() {
+  return !!view && !view.hidden;
+}
+
+/* The bell, and Alt+B. Named for what it used to open; app.js binds it. */
 export function togglePanel() {
-  if (!panel) return;
-  if (panel.matches(":popover-open")) {
-    panel.hidePopover();
+  if (!view) return;
+  if (isOpen()) {
+    closeView();
     return;
   }
+  // The 48px rail has no room for a title: widen it, and put it back after.
+  if (document.body.classList.contains("rail")) {
+    document.getElementById("btn-rail")?.click();
+    railed = true;
+  }
+  sidebar.dataset.view = "activity";
+  view.hidden = false;
+  bell.setAttribute("aria-pressed", "true");
   paint();
-  panel.showPopover();
-  place();
-  (list.querySelector("button:not(:disabled)") ?? panel.querySelector(".bell-allread")).focus();
+  ticker = setInterval(paint, 30_000);   // «۴ دقیقه پیش» keeps up
+  (list.querySelector("button:not(:disabled)") ?? view.querySelector("#act-heading")).focus();
 }
 
-/* Opens toward the stage: the sidebar is the RIGHT column (dir="rtl"), so the
-   panel hangs off the bell's row with its right edge on the sidebar's left
-   edge. In the rail the same rule puts it just past the 48px strip. Physical
-   insets on purpose, with the opposite one `auto` - the UA [popover] sheet's
-   `inset: 0` over-constrains the box otherwise. */
-function place() {
-  const side = document.getElementById("sidebar")?.getBoundingClientRect();
-  const at = bell.getBoundingClientRect();
-  const gap = 8;
-  panel.style.left = "auto";
-  panel.style.bottom = "auto";
-  // CSS px: the rects converted on the way in (prefs.js cssPx).
-  panel.style.right = Math.max(gap, cssPx(innerWidth - (side ? side.left : at.left)) + gap) + "px";
-  const h = panel.offsetHeight;
-  panel.style.top = Math.max(gap, Math.min(cssPx(at.top), cssPx(innerHeight) - h - gap)) + "px";
+function closeView() {
+  delete sidebar.dataset.view;
+  view.hidden = true;
+  bell.setAttribute("aria-pressed", "false");
+  clearInterval(ticker);
+  if (railed && !document.body.classList.contains("rail")) {
+    document.getElementById("btn-rail")?.click();
+  }
+  railed = false;
+  paint();
+}
+
+function setFilter(key) {
+  filter = key;
+  paint();
+}
+
+function filterItems() {
+  const keys = ["all", ...ORDER];
+  return keys.map((key) => ({
+    icon: key === filter
+      ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" '
+        + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        + '<path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"></svg>',
+    text: FA.activityFilter[key],
+    checked: key === filter,
+    run: () => setFilter(key),
+  }));
 }
 
 /* `kind`: "done" | "needs" | "failed". Called by app.js, which has already
@@ -166,110 +207,120 @@ export function unreadNotices() {
   return notices.filter((n) => !n.read).length;
 }
 
+/* One item per conversation that wants something. An open conversation's
+   state is what chrome.js says it is now; one that is quiet now but answered
+   or failed while you were elsewhere is «ready» / «error» until read. A closed
+   conversation's unread notice stays, drawn disabled. */
+function items() {
+  const out = [];
+  const seen = new Set();
+  const latest = (tab) => notices.find((n) => n.tab === tab && !n.read);
+  for (const t of openTabStates()) {
+    seen.add(t.tab);
+    const n = latest(t.tab);
+    let state = t.status === "idle" ? "" : t.status;
+    if (!state && n && n.kind !== "needs") state = KIND_STATE[n.kind];
+    if (!state) continue;
+    out.push({ tab: t.tab, state, title: bridge.title(t.tab) || n?.title || FA.tabFresh,
+               project: t.project, path: t.cwd, at: n?.at ?? 0, unread: !!n, alive: true });
+  }
+  for (const n of notices) {
+    if (n.read || seen.has(n.tab)) continue;
+    seen.add(n.tab);
+    const alive = bridge.alive(n.tab);
+    out.push({ tab: n.tab, state: KIND_STATE[n.kind], title: (alive && bridge.title(n.tab)) || n.title,
+               project: "", path: "", at: n.at, unread: true, alive });
+  }
+  return out;
+}
+
 function paint() {
   if (!bell) return;
   const unread = notices.filter((n) => !n.read);
   count.hidden = !unread.length;
-  count.textContent = unread.length.toLocaleString("fa-IR");
+  count.textContent = fa(unread.length);
   bell.classList.toggle("needs", unread.some((n) => n.kind === "needs"));
-  bell.title = unread.length
-    ? FA.bellUnread.replace("{n}", unread.length.toLocaleString("fa-IR")) : FA.bellTitle;
-  if (!list) return;
-  paintNow();
+  const word = isOpen() ? FA.activityBack
+    : unread.length ? FA.bellUnread.replace("{n}", fa(unread.length)) : FA.bellTitle;
+  bell.title = word;
+  bell.setAttribute("aria-label", word);
+  if (!isOpen()) return;
+
+  const all = items();
+  allRead.hidden = !unread.length;
+  chip.hidden = filter === "all";
+  chip.textContent = filter === "all" ? "" : FA.activityFilter[filter] + " ×";
+  chip.title = FA.activityShowAll;
+  next.hidden = !all.some((i) => i.state === "waiting" && i.alive);
+
+  const shown = filter === "all" ? all : all.filter((i) => i.state === filter);
+  // Keep the keyboard where it was across a repaint.
+  const had = view.contains(document.activeElement) && document.activeElement.dataset.tab;
   list.replaceChildren();
-  const shown = filter === "all" ? notices : notices.filter((n) => KIND_STATE[n.kind] === filter);
-  histTitle.hidden = !shown.length && filter !== "all";
-  if (!shown.length && filter !== "all") return;
-  if (!notices.length) {
-    const empty = document.createElement("li");
-    empty.className = "bell-empty";
-    empty.textContent = FA.noticesEmpty;
-    list.append(empty);
+  if (!shown.length) {
+    list.append(empty(all.length > 0));
     return;
   }
-  for (const n of shown) {
-    const li = document.createElement("li");
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "bell-row" + (n.read ? "" : " unread");
-    row.dataset.kind = n.kind;
-    const glyph = document.createElement("span");
-    glyph.className = "bell-glyph";
-    glyph.textContent = GLYPH[n.kind];
-    glyph.setAttribute("aria-hidden", "true");
-    const alive = bridge.alive(n.tab);
-    const title = document.createElement("bdi");
-    title.className = "bell-title";
-    title.setAttribute("dir", "auto");
-    // Asked at paint time: a session's title arrives with the project list,
-    // often after the notice. The one kept on the notice is for a closed tab.
-    title.textContent = (alive && bridge.title(n.tab)) || n.title;
-    const what = document.createElement("span");
-    what.className = "bell-what";
-    what.textContent = alive ? FA.noticeKind[n.kind] : FA.noticeClosed;
-    const when = document.createElement("span");
-    when.className = "bell-when";
-    when.textContent = relWhen(n.at);
-    row.append(glyph, title, what, when);
-    // A conversation that was closed is still news, but there is nowhere to
-    // go: drawn, and disabled, with the reason in place of what happened.
-    row.disabled = !alive;
-    row.addEventListener("click", () => {
-      n.read = true;
-      panel.hidePopover();
-      bridge.jump(n.tab);
-      paint();
-    });
-    li.append(row);
-    list.append(li);
+  for (const state of ORDER) {
+    const group = shown.filter((i) => i.state === state).sort((a, b) => b.at - a.at);
+    if (!group.length) continue;
+    const h = el("h3", "act-group", FA.activityFilter[state]);
+    h.dataset.state = state;
+    h.append(el("span", "count-pill", fa(group.length)));
+    const ul = el("ul", "act-rows");
+    for (const it of group) ul.append(row(it));
+    list.append(h, ul);
   }
+  if (had) list.querySelector(`button[data-tab="${CSS.escape(had)}"]`)?.focus();
 }
 
-/* What every open conversation is doing NOW (chrome.js tabStatus, the same
-   words its sidebar row wears), filtered; «آماده» ones are not activity.
-   The filter buttons carry their counts, so an empty filter says so before
-   it is pressed. */
-function paintNow() {
-  const live = openTabStates().filter((t) => t.status !== "idle");
-  for (const b of seg.children) {
-    const key = b.dataset.key;
-    const n = key === "all" ? live.length : live.filter((t) => t.status === key).length;
-    b.textContent = FA.activityFilter[key] + (n ? " " + n.toLocaleString("fa-IR") : "");
-    b.setAttribute("aria-pressed", String(key === filter));
-  }
-  const rows = filter === "all" ? live : live.filter((t) => t.status === filter);
-  nowList.replaceChildren();
-  if (!rows.length) {
-    const empty = document.createElement("li");
-    empty.className = "bell-empty";
-    empty.textContent = FA.activityQuiet;
-    nowList.append(empty);
-    return;
-  }
-  for (const t of rows) {
-    const li = document.createElement("li");
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "ntc-row";
-    row.dataset.status = t.status;
-    const glyph = document.createElement("span");
-    glyph.className = "bell-glyph";
-    glyph.textContent = STATE_GLYPH[t.status] ?? "●";
-    glyph.setAttribute("aria-hidden", "true");
-    const title = document.createElement("bdi");
-    title.className = "bell-title";
-    title.setAttribute("dir", "auto");
-    title.textContent = bridge.title(t.tab) || "";
-    const what = document.createElement("span");
-    what.className = "bell-what";
-    what.textContent = FA.tabStatus[t.status] ?? "";
-    row.append(glyph, title, what);
-    row.addEventListener("click", () => {
-      panel.hidePopover();
-      bridge.jump(t.tab);
-    });
-    li.append(row);
-    nowList.append(li);
-  }
+function row(it) {
+  const li = el("li");
+  const b = el("button", "act-item" + (it.unread ? " unread" : ""));
+  b.type = "button";
+  b.dataset.state = it.state;
+  b.dataset.tab = it.tab;
+  const dot = el("span", "act-dot");
+  dot.dataset.state = it.state;
+  dot.setAttribute("role", "img");
+  dot.setAttribute("aria-label", FA.activityFilter[it.state]);
+  const title = el("bdi", "act-title", it.title);
+  title.setAttribute("dir", "auto");
+  const when = el("span", "act-when", it.at ? relWhen(it.at) : "");
+  // A display name, not a path (chrome.js projectChip): Persian as often as
+  // not, so it takes its own direction; the path is the tooltip.
+  // The line keeps the row's direction (so a Latin name still starts under
+  // the title); the name inside is isolated in its own.
+  const meta = el("span", "act-meta");
+  const name = el("bdi", null, it.alive ? it.project : FA.noticeClosed);
+  name.setAttribute("dir", "auto");
+  if (name.textContent) meta.append(name);
+  b.append(dot, title, when, meta);
+  if (it.path) b.title = it.path;
+  // A conversation that was closed is still news, but there is nowhere to go.
+  b.disabled = !it.alive;
+  b.addEventListener("click", () => {
+    for (const n of notices) if (n.tab === it.tab) n.read = true;
+    bridge.jump(it.tab);
+    paint();
+  });
+  li.append(b);
+  return li;
 }
 
+function empty(filtered) {
+  const box = el("div", "act-empty");
+  const icon = el("span", "act-empty-icon");
+  icon.innerHTML = ICON_CALM;
+  if (filtered) {
+    const p = el("p", "act-empty-line", FA.activityFilterEmpty);
+    const all = el("button", "act-showall", FA.activityShowAll);
+    all.type = "button";
+    all.addEventListener("click", () => setFilter("all"));
+    box.append(icon, p, all);
+    return box;
+  }
+  box.append(icon, el("p", "act-empty-line", FA.activityEmpty),
+             el("p", "act-empty-why", FA.activityEmptyWhy));
+  return box;
+}

@@ -306,12 +306,16 @@ Step "کپی برنامه"
 New-Item -ItemType Directory -Force -Path $DeployRoot | Out-Null
 # servers.py + install-linux.sh: «سرورها» installs the app on a Linux server
 # from THIS copy; connect.bat/.ps1 do the same from a command line.
-foreach ($item in @('server.py', 'servers.py', 'smoke_test.py', 'test_no_console.py', 'static',
+foreach ($item in @('server.py', 'servers.py', 'smoke_test.py', 'test_no_console.py',
                     'static-terminal', 'assets', 'install-linux.sh', 'connect.bat', 'connect.ps1')) {
     $src = Join-Path $Here $item
     if (-not (Test-Path $src)) { Die "فایل $item پیدا نشد — بسته نصب ناقص است" }
     Copy-Item -Path $src -Destination $DeployRoot -Recurse -Force
 }
+# The web edition (static\) was retired on 2026-12-21: an older install's copy
+# of it would only be dead weight beside the one the shortcut opens.
+$legacyWeb = Join-Path $DeployRoot 'static'
+if (Test-Path $legacyWeb) { Remove-Item $legacyWeb -Recurse -Force; Log '  removed retired web edition' }
 Ok "برنامه در $DeployRoot کپی شد"
 Log "  deployed to $DeployRoot"
 
@@ -343,9 +347,9 @@ if (Test-Path $legacyVbs) { Remove-Item $legacyVbs -Force; Log '  removed legacy
 
 New-Item -ItemType Directory -Force -Path $ShortcutDir | Out-Null
 
-# Two shortcuts, one engine: the web shell and the terminal-shaped shell are the
-# same server.py behind --ui. Every quirk below cost a debugging session, so the
-# two shortcuts are built by one function rather than two copies of it.
+# ONE shortcut since 2026-12-21: the web edition is retired and «کلاد فارسی»
+# opens the terminal edition (the colleague's icon keeps its name and place).
+# Every quirk below cost a debugging session.
 function New-AppShortcut {
     param([string]$LinkName, [string]$Arguments)
     $shortcut = Join-Path $ShortcutDir $LinkName
@@ -375,15 +379,16 @@ function New-AppShortcut {
     return $shortcut
 }
 
-$shortcut = New-AppShortcut 'کلاد فارسی.lnk' """$serverPy"" --cwd ""$ProjectDir"""
-$shortcutTui = New-AppShortcut 'کلاد فارسی — ترمینال.lnk' """$serverPy"" --cwd ""$ProjectDir"" --ui terminal"
+$shortcut = New-AppShortcut 'کلاد فارسی.lnk' """$serverPy"" --cwd ""$ProjectDir"" --ui terminal"
+# The second icon of the two-edition years opened the same app: one is enough.
+$legacyTui = Join-Path $ShortcutDir 'کلاد فارسی — ترمینال.lnk'
+if (Test-Path $legacyTui) { Remove-Item $legacyTui -Force; Log '  removed second edition shortcut' }
 # An install from before the rebrand left «کلود.lnk» on the desktop. setup.ps1
 # has to stay idempotent, and two icons for one app is worse than none.
 $legacy = Join-Path $ShortcutDir 'کلود.lnk'
 if (Test-Path $legacy) { Remove-Item $legacy -Force; Log '  removed pre-rebrand shortcut' }
-Ok "میان‌برهای «کلاد فارسی» روی دسکتاپ ساخته شد"
+Ok "میان‌بر «کلاد فارسی» روی دسکتاپ ساخته شد"
 Log "  shortcut => $shortcut"
-Log "  shortcut => $shortcutTui"
 
 # ------------------------------------------------------- 5.5 launcher check
 # The shortcut runs pythonw.exe, and nothing else here ever does. Both launcher
@@ -407,7 +412,7 @@ $launcherOk = $true
 if ($LASTEXITCODE -ne 0) { $launcherOk = $false }
 $ErrorActionPreference = $eap
 
-foreach ($edition in @('static', 'static-terminal')) {
+foreach ($edition in @('static-terminal')) {
     $indexFile = Join-Path $DeployRoot "$edition\index.html"
     if (-not (Test-Path $indexFile)) {
         Die "فایل $indexFile پیدا نشد — بسته نصب ناقص است"

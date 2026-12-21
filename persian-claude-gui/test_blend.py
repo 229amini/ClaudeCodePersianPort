@@ -6,8 +6,9 @@ every route stubbed inside the page:
   - the sidebar foot is ONE account row naming the signed-in email and plan;
     it opens a menu holding the old foot entries, «تنظیمات» first, and a
     pick closes it;
-  - the bell's panel lists what each OPEN conversation is doing now, and its
-    «منتظر شما» filter narrows the list to the waiting one;
+  - the bell turns the sidebar into the «اولویت» view: one row per
+    conversation that wants something, a filter menu that narrows it (and a
+    chip that says so), the Alt+J button, and Esc gives the list back;
   - Ctrl+, opens the settings page on its category list (five), a category
     shows only its own controls, Ctrl+/ lands on «میان‌برها» with the search
     focused, and an access row is hidden while its sidebar entry is;
@@ -31,9 +32,9 @@ sys.path.insert(0, str(HERE))
 
 from test_layout import boot_server, find_edge, hold_sse, measure  # noqa: E402
 
-from server import EDITIONS  # noqa: E402
+from server import EDITIONS, edition_of  # noqa: E402
 
-EDITION = os.environ.get("PCG_UI", "terminal")
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 PROBE = STATIC / "_blend_probe.html"
 
@@ -101,19 +102,37 @@ const key = (k, code, mods = {}) => document.dispatchEvent(new KeyboardEvent("ke
   await sleep(200);
   document.getElementById("btn-bell").click();
   await sleep(80);
-  const panel = document.getElementById("bell-panel");
-  const now = () => [...panel.querySelectorAll(".ntc-row")].map((b) => b.dataset.status);
+  const av = document.getElementById("side-activity");
+  const now = () => [...av.querySelectorAll(".act-item")].map((b) => b.dataset.state);
   out.nowAll = now().join();
-  const filt = [...panel.querySelectorAll(".ntc-filter .ns-opt")];
-  out.filters = filt.map((b) => b.dataset.key).join();
-  filt.find((b) => b.dataset.key === "running")?.click();
-  await sleep(40);
-  out.nowRunning = panel.querySelectorAll(".ntc-row").length;
-  filt.find((b) => b.dataset.key === "waiting")?.click();
-  await sleep(40);
+  const fbtn = av.querySelector(".act-filter");
+  const pick = async (i) => {
+    fbtn.click();
+    await sleep(40);
+    const items = [...document.querySelectorAll(".kebab-menu")]
+      .find((x) => x.matches(":popover-open"))?.querySelectorAll(".kebab-item") ?? [];
+    if (i < 0) { out.filters = [...items].map((b) => b.textContent.trim()).join(); fbtn.click(); }
+    else items[i]?.click();
+    await sleep(40);
+  };
+  await pick(-1);
+  out.faFilters = ["all", "waiting", "error", "ready", "running"]
+    .map((k) => FA.activityFilter[k]).join();
+  await pick(4);                                   // running
+  out.nowRunning = av.querySelectorAll(".act-item").length;
+  out.filteredEmpty = !!av.querySelector(".act-showall");
+  out.chip = av.querySelector(".act-chip:not([hidden])")?.textContent ?? "";
+  await pick(1);                                   // waiting
   out.nowWaiting = now().join();
-  out.hintKey = panel.querySelector(".ntc-hint kbd")?.textContent ?? "";
-  panel.hidePopover();
+  out.hintKey = av.querySelector(".act-next:not([hidden]) kbd")?.textContent ?? "";
+  av.querySelector(".act-chip").click();           // back to «همه»
+  await sleep(30);
+  out.chipClears = av.querySelector(".act-chip").hidden;
+  av.querySelector(".act-item").focus();
+  av.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  await sleep(30);
+  out.escCloses = av.hidden && document.getElementById("sidebar").dataset.view === undefined
+    && document.activeElement?.id === "btn-bell";
 
   /* --- the settings page --------------------------------------------------- */
   document.getElementById("btn-lock").hidden = true;
@@ -227,14 +246,19 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
           m.get("menuOpen") and m.get("menuAbove") and m.get("firstItem") == "btn-settings",
           f"open {m.get('menuOpen')}, above {m.get('menuAbove')}, first {m.get('firstItem')}")
     check("a pick closes the menu", m.get("menuClosedAfterPick"))
-    check("the bell lists what the open conversations are doing now",
+    check("the bell's view lists the open conversation waiting on you",
           m.get("nowAll") == "waiting", repr(m.get("nowAll")))
-    check("its filters are all / waiting / running / error",
-          m.get("filters") == "all,waiting,running,error", repr(m.get("filters")))
-    check("a filter narrows the list (none running, one waiting)",
-          m.get("nowRunning") == 0 and m.get("nowWaiting") == "waiting",
-          f"running {m.get('nowRunning')}, waiting {m.get('nowWaiting')!r}")
-    check("the panel names Alt+J", m.get("hintKey") == "Alt+J", repr(m.get("hintKey")))
+    check("its filter menu is all / waiting / error / ready / running",
+          m.get("filters") == m.get("faFilters"), f"{m.get('filters')!r} vs {m.get('faFilters')!r}")
+    check("a filter narrows the list and says so (none running, one waiting)",
+          m.get("nowRunning") == 0 and m.get("filteredEmpty") and m.get("chip")
+          and m.get("nowWaiting") == "waiting",
+          f"running {m.get('nowRunning')}, empty {m.get('filteredEmpty')}, chip {m.get('chip')!r}, "
+          f"waiting {m.get('nowWaiting')!r}")
+    check("the view names Alt+J while one waits", m.get("hintKey") == "Alt+J", repr(m.get("hintKey")))
+    check("the chip clears the filter; Esc gives the list back, focus on the bell",
+          m.get("chipClears") and m.get("escCloses"),
+          f"chip {m.get('chipClears')}, esc {m.get('escCloses')}")
     check("Ctrl+, opens settings on five categories, «عمومی» shown alone",
           m.get("settingsOpen") and m.get("cats") == "general,look,notify,keys,access"
           and m.get("firstPane") == "general",
@@ -269,9 +293,6 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
 
 
 def main() -> int:
-    if EDITION != "terminal":
-        print("SKIP - the blend is the terminal edition's")
-        return 0
     edge = find_edge()
     write_probe()
     try:

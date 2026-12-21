@@ -49,11 +49,12 @@ sys.path.insert(0, str(HERE))
 # test_layout.py already does; a second copy would drift from it.
 from test_layout import boot_server, find_edge, hold_sse, measure  # noqa: E402
 
-from server import EDITIONS  # noqa: E402
+from server import EDITIONS, edition_of  # noqa: E402
 
+# One edition since the web edition was retired (2026-12-21); PCG_UI=web maps to it.
 # The edition decides which UI folder this gate reads. PCG_UI picks it;
 # the table itself lives in server.py and is never duplicated.
-EDITION = os.environ.get("PCG_UI", "terminal")
+EDITION = edition_of(os.environ.get("PCG_UI"))
 STATIC = HERE / EDITIONS[EDITION][0]
 PROBE = STATIC / "_column_probe.html"
 
@@ -462,14 +463,6 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
 
 
 def main() -> int:
-    if EDITION != "terminal":
-        # pcg-cjm: what this gate drives (the paste chip, mirrored glyphs, the
-        # v2 key table and status stack) is the terminal edition's; the web
-        # edition was redrawn after the VS Code webview without them and is
-        # being phased out (bd memory web-edition-sunset).
-        print(f"SKIP - test_column is a terminal-only gate (PCG_UI={EDITION}); "
-              "run it with PCG_UI unset or PCG_UI=terminal")
-        return 0
     edge = find_edge()
     write_probe()
     try:

@@ -1,6 +1,6 @@
 """The design scale, measured on the rendered page: DESIGN.md's steps or a finding.
 
-    python persian-claude-gui/test_scale.py [scene ...]        (PCG_UI=web|terminal)
+    python persian-claude-gui/test_scale.py [scene ...]
 
 Source CSS cannot answer "what size is this text": `.85em` inside a `.9em` box inside
 the 13px chrome is 9.9px, and no grep sees that. So this loads shots.py's scenes in
@@ -96,9 +96,7 @@ SCALE_JS = r"""
 def main() -> int:
     from playwright.sync_api import sync_playwright
 
-    terminal_only = {"newsession", "newsession-pair", "bell", "changes", "layout"}
-    scenes = sys.argv[1:] or [s for s in shots.SCENES
-                              if shots.EDITION == "terminal" or s not in terminal_only]
+    scenes = sys.argv[1:] or list(shots.SCENES)
     steps = {"font": FONT_STEPS, "space": SPACE_STEPS, "layout": LAYOUT_FLOOR,
              "radius": RADIUS_STEPS, "control": CONTROL_STEPS, "icon": ICON_STEPS}
     shots.write_probe(time.time())

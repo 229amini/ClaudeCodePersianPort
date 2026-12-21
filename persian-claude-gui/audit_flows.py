@@ -1,6 +1,6 @@
 """Drive every everyday flow end to end, for free: real server, real CLI, fake model, real Edge.
 
-    python persian-claude-gui/audit_flows.py [web|terminal]      (default terminal)
+    python persian-claude-gui/audit_flows.py
 
 The CLI honours ANTHROPIC_BASE_URL (wiki/dev-environment.md, "A fake model"), so a stub
 Messages API here answers by keyword: a plain answer, a Write (allowed, then one refused
@@ -20,7 +20,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-EDITION = sys.argv[1] if len(sys.argv) > 1 else "terminal"
+EDITION = "terminal"   # the only edition since the web one was retired (2026-12-21)
 os.environ["PCG_UI"] = EDITION
 OUT = Path(tempfile.gettempdir()) / "pcg-audit" / EDITION
 OUT.mkdir(parents=True, exist_ok=True)
@@ -209,7 +209,7 @@ try:
         shot("c-perm-write")
         head = page.locator(".perm-tool").first.inner_text()
         note("a.txt" in head, "edit path in the dialog header", head.replace("\n", " | "))
-        page.keyboard.press("Digit1") if EDITION == "terminal" else page.locator(".perm-allow:visible").first.click()
+        page.keyboard.press("Digit1")
         page.wait_for_timeout(2500)
         note((PROJECT / "a.txt").exists(), "allow wrote the file")
         note(idle(), "turn after allow settles")
@@ -231,7 +231,7 @@ try:
             head = page.locator(".perm-tool").first.inner_text()
             note("ساخت پوشه" in head, "shell description in header", head.replace("\n", " | "))
             shot("e-perm-bash")
-            page.keyboard.press("Escape") if EDITION == "terminal" else page.locator(".perm-deny:visible").first.click()
+            page.keyboard.press("Escape")
             page.wait_for_timeout(2000)
         else:
             print("  info Bash auto-approved by the user's settings")

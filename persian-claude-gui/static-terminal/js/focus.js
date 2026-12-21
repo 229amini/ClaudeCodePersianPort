@@ -80,11 +80,32 @@ function turnOf(el) {
   for (let p = el.previousElementSibling; p; p = p.previousElementSibling) {
     if (p.matches(".msg.user")) return p;
   }
+  // A row inside a turn fold: its turn's message is the fold's own neighbour.
+  const fold = el.parentElement?.closest("details.turn-fold");
+  if (fold) return turnOf(fold);
   return el.parentElement;
 }
 
+/* The terminal edition folds a settled turn's steps under one line
+   (render.js foldTurn). Focus view is the extension's own way of doing that,
+   so while it is on the folds stand open with their line hidden (style.css)
+   and their rows are counted here as the turn's own; off, the folds it
+   opened shut again. The web edition draws no folds: a no-op there. */
+function rowsOf(log) {
+  const on = focusOn();
+  const out = [];
+  for (const el of log.children) {
+    if (!el.matches("details.turn-fold")) { out.push(el); continue; }
+    if (on && !el.open) { el.open = true; el.dataset.focusOpened = "1"; }
+    if (!on && el.dataset.focusOpened) { el.open = false; delete el.dataset.focusOpened; }
+    const body = el.querySelector(":scope > .turn-fold-body");
+    if (body) out.push(...body.children);
+  }
+  return out;
+}
+
 export function paintFocus(log) {
-  const kids = [...log.children];
+  const kids = rowsOf(log);
   for (const el of kids) {
     if (!el.classList.contains("focus-proc")) continue;
     el.classList.remove("focus-proc", "focus-head", "focus-open");
@@ -128,7 +149,7 @@ function onClick(e) {
   e.stopPropagation();
   const head = summary.parentElement;
   opened.add(turnOf(head));
-  paintFocus(head.parentElement);
+  paintFocus(head.closest(".log") ?? head.parentElement);
 }
 
 /* Ctrl+Alt+F, the extension's chord. Not when AltGr is held: on a Windows

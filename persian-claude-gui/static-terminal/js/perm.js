@@ -199,6 +199,8 @@ export function makePerm(root, cell) {
     opts: $("perm-opts"),
     feedback: $("perm-feedback"),
     hint: $("perm-hint"),
+    more: $("perm-more"),
+    note: $("perm-note"),
     queue: [],
     current: null,
     done: 0,             // answered in this run of stacked requests («۲ از ۵»)
@@ -307,6 +309,13 @@ export function makePerm(root, cell) {
     }
     if (perm.remember) perm.remember.checked = false;
     paintOptions(questions);
+    if (!questions && !planning) paintQuestion(perm.current);
+    // Shut every time: what is approved is said in words above, the diff or
+    // command one click away (Codex's approval card, CODEX-REFERENCE.md §0.6).
+    showParams(false);
+    if (perm.more) perm.more.hidden = !!questions || planning || !perm.params?.textContent.trim();
+    showNote(false);
+    if (perm.note) perm.note.hidden = !!questions;
     /* show(), not showModal(): v2.4 puts the dialog IN THE FLOW above the prompt,
        where the Ink TUI draws it. `open` still reads true, the CSS
        is unchanged, and what is given up — the backdrop and the focus trap — is
@@ -326,6 +335,57 @@ export function makePerm(root, cell) {
     // pane that took the header - WHAT is being approved - out of view.
     (questions ? perm.ask?.querySelector("input") : perm.list?.el)?.focus({ preventScroll: true });
     perm.dialog.scrollTop = 0;
+  }
+
+  /* ONE PLAIN QUESTION over the answers, in place of «اجازه می‌دهید ادامه
+     دهد؟»: «اجازه می‌دهید کلاد فایل strings.fa.js را تغییر دهد؟». The file is
+     its NAME, LTR-isolated (the header line keeps the whole path); a tool with
+     no file is named by its kind. */
+  function paintQuestion(req) {
+    if (!perm.proceed) return;
+    const input = req?.tool_input ?? {};
+    const kind = permKind(req?.tool_name);
+    const file = input.file_path ?? input.notebook_path ?? input.path;
+    const name = typeof file === "string" && file ? file.split(/[\\/]/).filter(Boolean).pop() : "";
+    const template = (name && (kind === "edit" || kind === "read") ? FA.permAsk?.[kind + "File"] : null)
+                  ?? FA.permAsk?.[kind] ?? FA.permAsk?.tool;
+    if (!template) return;
+    const [before, after = ""] = template.split("{x}");
+    const x = document.createElement("bdi");
+    if (name) {
+      x.className = "path";
+      x.setAttribute("dir", "ltr");
+      x.textContent = name;
+      x.title = String(file);
+    } else {
+      x.setAttribute("dir", "auto");
+      x.textContent = mcpLabel(req?.tool_name);
+    }
+    perm.proceed.replaceChildren(before, ...(template.includes("{x}") ? [x] : []), after);
+  }
+
+  function mcpLabel(tool) {
+    const parts = String(tool ?? "").split("__");
+    return parts.length >= 3 ? parts.slice(2).join("__") : String(tool ?? "");
+  }
+
+  /* The note box («بنویسید به‌جای این چه کند…») is shut until asked for —
+     Codex's card has none, and an empty box under every request was the
+     heaviest thing in it. Tab (confirm:nextField) and «نوشتن توضیح» open it. */
+  function showNote(on, focus = false) {
+    perm.dialog?.classList.toggle("with-note", !!on);
+    if (perm.note) {
+      perm.note.setAttribute("aria-expanded", String(!!on));
+      perm.note.textContent = FA.permNote;
+    }
+    if (on && focus) perm.feedback?.focus();
+  }
+
+  function showParams(on) {
+    perm.dialog?.classList.toggle("show-params", !!on);
+    if (!perm.more) return;
+    perm.more.setAttribute("aria-expanded", String(!!on));
+    perm.more.textContent = on ? FA.permLess : FA.permMore;
   }
 
   /* The three options, in the TUI's own order. Option 2
@@ -383,7 +443,7 @@ export function makePerm(root, cell) {
   function permListKey(e) {
     if (e.key === "Tab" && !e.shiftKey) {
       e.preventDefault();
-      perm.feedback?.focus();
+      showNote(true, true);
       return;
     }
     if (e.key === "Tab" && e.shiftKey) {
@@ -791,6 +851,8 @@ export function makePerm(root, cell) {
       else resolvePermission("allow");
     });
     perm.deny?.addEventListener("click", () => resolvePermission("deny"));
+    perm.more?.addEventListener("click", () => showParams(!perm.dialog.classList.contains("show-params")));
+    perm.note?.addEventListener("click", () => showNote(!perm.dialog.classList.contains("with-note"), true));
 
     /* The feedback box is the second of the confirmation's two fields
        (`confirm:nextField`). Tab goes back to the options; shift+tab is the

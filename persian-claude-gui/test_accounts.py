@@ -216,9 +216,9 @@ const lastCall = (path) => calls.filter((c) => c.url.startsWith(path)).at(-1);
 
 
 def ui_checks() -> list[tuple[bool, str, str]]:
-    from server import EDITIONS
+    from server import EDITIONS, edition_of
     from test_layout import boot_server, find_edge, hold_sse, measure
-    edition = os.environ.get("PCG_UI", "web")
+    edition = edition_of(os.environ.get("PCG_UI"))
     static = HERE / EDITIONS[edition][0]
     probe = static / "_accounts_probe.html"
     page = (static / "index.html").read_text(encoding="utf-8").replace("{{VERSION}}", "9.9.9")

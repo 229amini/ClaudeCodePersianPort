@@ -1,6 +1,6 @@
 """Measure the rendered UI instead of eyeballing it: shots.py's scenes, numbers out.
 
-    python persian-claude-gui/audit_ui.py [scene ...]        (PCG_UI=web|terminal)
+    python persian-claude-gui/audit_ui.py [scene ...]
 
 Per scene and window size it reports, from the live DOM in Playwright Chromium:
 - contrast: text below WCAG AA (4.5:1, 3:1 for large/bold-large text)
@@ -11,6 +11,13 @@ Per scene and window size it reports, from the live DOM in Playwright Chromium:
 - noname:   a button/link with no text, aria-label or title
 - nofocus:  a focusable control in a dialog that shows no outline/shadow when focused
 - offgrid:  padding/margin/gap inside a dialog that is not a multiple of 2 px
+- nohover:  (AUDIT_HOVER=1) the pointer really hovers every enabled control: one whose
+            computed look does not change gives no sign it is pressable, and one that
+            turns the global `button:hover` clay (#a14a28) from a bare ground was never
+            meant to (`clay`) - a component's `background: none` loses to that rule's
+            specificity (2026-12-21)
+- notip:    an icon-only control (no words drawn) with no `title`: its aria-label
+            reaches a screen reader, but a pointer user hovering it learns nothing
 
 Nothing here gates a release; it is the checklist a "looks fine" was standing in for.
 Exit code is the number of contrast + cut + target + noname + nofocus findings, capped.
@@ -64,8 +71,8 @@ AUDIT_JS = r"""
     const cls = typeof el.className === "string" ? el.className.split(" ")[0] : "";
     return `${el.tagName.toLowerCase()}${cls ? "." + cls : ""} «${t.slice(0, 40)}»`;
   };
-  const out = {contrast: [], tiny: [], cut: [], target: [], noname: [], nofocus: [], offgrid: []};
-
+  const out = {contrast: [], tiny: [], cut: [], target: [], noname: [], nofocus: [], offgrid: [],
+               nohover: [], clay: [], notip: []};
   // Text: every element that directly owns a non-blank text node.
   const seen = new Set();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -128,6 +135,11 @@ AUDIT_JS = r"""
         && !((el.innerText || "").trim() || el.getAttribute("aria-label") || el.title
              || el.getAttribute("aria-labelledby")))
       out.noname.push(label(el) + " " + el.outerHTML.slice(0, 80));
+    const clickable = /BUTTON|SUMMARY/.test(el.tagName) || (el.tagName === "A" && el.href)
+      || el.getAttribute("role") === "button" || el.getAttribute("role") === "tab";
+    const words = (el.innerText || "").replace(/[\s\u200c]/g, "");
+    if (clickable && !/[\p{L}\p{N}]{2,}/u.test(words) && !el.title && !el.closest("[title]"))
+      out.notip.push(label(el) + (el.getAttribute("aria-label") ? "" : " (no aria-label)"));
   }
   // Focus rings, inside dialogs only (focusing everything would scroll the page).
   const before = document.activeElement;
@@ -158,6 +170,62 @@ AUDIT_JS = r"""
 }
 """
 
+
+MARK_JS = r"""
+() => {
+  const vis = (el) => { const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return false;
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && (hit === el || el.contains(hit)); };
+  const els = [...document.querySelectorAll("button, a[href], summary, [role=button], [role=tab], [role=option], [role=menuitem]")]
+    .filter((el) => !el.disabled && vis(el));
+  const st = document.createElement("style");
+  st.textContent = "*,*::before,*::after{transition:none!important;animation:none!important}";
+  document.head.append(st);
+  return els.map((el, i) => { el.dataset.auditId = String(i);
+    const r = el.getBoundingClientRect();
+    const t = (el.innerText || el.getAttribute("aria-label") || el.title || "").replace(/\s+/g, " ").trim();
+    const cls = typeof el.className === "string" ? el.className.split(" ")[0] : "";
+    return {id: i, x: r.left + r.width / 2, y: r.top + r.height / 2,
+            label: `${el.tagName.toLowerCase()}${cls ? "." + cls : ""} «${t.slice(0, 40)}»`}; });
+}
+"""
+
+LOOK_JS = r"""
+(id) => {
+  const el = document.querySelector(`[data-audit-id="${id}"]`);
+  if (!el) return null;
+  const pick = (n) => { const c = getComputedStyle(n);
+    return [c.backgroundColor, c.color, c.borderColor, c.boxShadow, c.opacity, c.textDecorationLine,
+            c.outlineStyle, c.filter, c.backgroundImage].join("|"); };
+  // A row's hover often paints its <li> or wrapper, or reveals a sibling button.
+  const kids = [...el.querySelectorAll("*")].slice(0, 6).map(pick).join("/");
+  const up = [el.parentElement, el.parentElement?.parentElement].filter(Boolean);
+  const near = up.map((n) => pick(n) + [...n.children].slice(0, 6).map(pick).join("/")).join("^");
+  return {own: pick(el), kids, near, bg: getComputedStyle(el).backgroundColor};
+}
+"""
+
+
+def hover_pass(page) -> tuple[list[str], list[str]]:
+    """Hover every visible control for real; report the ones that do not answer."""
+    none, clay = [], []
+    for c in page.evaluate(MARK_JS):
+        page.mouse.move(2, 2)
+        page.evaluate("document.activeElement && document.activeElement.blur && document.activeElement.blur()")
+        before = page.evaluate(LOOK_JS, c["id"])
+        page.mouse.move(c["x"], c["y"])
+        after = page.evaluate(LOOK_JS, c["id"])
+        if not before or not after:
+            continue
+        if before == after:
+            none.append(c["label"])
+        elif after["bg"] == "rgb(161, 74, 40)" and before["bg"] in ("rgba(0, 0, 0, 0)", "transparent"):
+            clay.append(c["label"])
+    page.mouse.move(2, 2)
+    return none, clay
+
+
 GATED = ("contrast", "cut", "target", "noname", "nofocus")
 
 
@@ -165,6 +233,9 @@ def main() -> int:
     from playwright.sync_api import sync_playwright
 
     scenes = sys.argv[1:] or ["home", "conversation", "panes4", "panes6", "permission", "question"]
+    if scenes == ["all"]:
+        scenes = list(shots.SCENES)
+    union: dict[str, dict[str, set]] = {}
     shots.write_probe(time.time())
     proc, base, token = boot_server(edition=shots.EDITION)
     stop = threading.Event()
@@ -178,26 +249,42 @@ def main() -> int:
                 for width, height in shots.SIZES:
                     page = browser.new_page(viewport={"width": width, "height": height})
                     page.goto(f"{base}/static/{shots.PROBE.name}?t={token}&scene={scene}")
-                    page.wait_for_function("document.documentElement.dataset.sceneDone === '1'",
-                                           timeout=30000)
+                    try:
+                        page.wait_for_function("document.documentElement.dataset.sceneDone === '1'",
+                                               timeout=30000)
+                    except Exception:  # one slow scene must not end the whole audit
+                        print(f"[{shots.EDITION}] {scene} {width}x{height}: SCENE TIMEOUT")
+                        total += 1
+                        page.close()
+                        continue
                     if page.title().startswith("SCENE ERROR"):
                         print(f"[{shots.EDITION}] {scene} {width}x{height}: {page.title()}")
                         total += 1
                         page.close()
                         continue
                     res = page.evaluate(AUDIT_JS)
+                    if os.environ.get("AUDIT_HOVER") and (width, height) == shots.SIZES[1]:
+                        res["nohover"], res["clay"] = hover_pass(page)
                     page.close()
                     counts = " ".join(f"{k}={len(v)}" for k, v in res.items())
                     print(f"[{shots.EDITION}] {scene} {width}x{height}: {counts}")
                     for k, items in res.items():
                         for item in sorted(set(items))[:show]:
                             print(f"    {k:8} {item}")
+                        for item in items:
+                            union.setdefault(k, {}).setdefault(item, set()).add(scene)
                     total += sum(len(res[k]) for k in GATED)
             browser.close()
     finally:
         stop.set()
         proc.terminate()
         shots.PROBE.unlink(missing_ok=True)
+    if os.environ.get("AUDIT_UNION"):
+        for k in os.environ["AUDIT_UNION"].split(","):
+            items = union.get(k, {})
+            print(f"== {k}: {len(items)} distinct")
+            for item, where in sorted(items.items()):
+                print(f"    {item}   [{', '.join(sorted(where))[:80]}]")
     print(f"{total} findings (contrast+cut+target+noname+nofocus)")
     return min(total, 100)
 
