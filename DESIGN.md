@@ -197,7 +197,10 @@ Latin digits and mono only.
 **The Claude Desktop look (2026-12-18).** The terminal edition now copies Claude Desktop's Code
 tab (`static-terminal/desktop.css`, measured values in `wiki/desktop-look.md`), and three steps
 came with it: radius 12/16 (cards, the user bubble, the composer), 36px title-bar buttons, 20px
-nav icons, and one 32px font size for the start page greeting. `test_scale.py` carries them. The transcript is NOT part of it: it keeps the classic 14px
+title-bar icons, and one 32px font size for the start page greeting. Its type went back to the
+classic sizes (user, 2026-12-21: Desktop's 16/14 read too large in Vazirmatn): 14px prose and
+prompt, 13px chrome and sidebar, 14px conversation title; the sidebar text `#cccccc`, 16px icons,
+32/36 rows. `test_scale.py` carries them. The transcript is NOT part of it: it keeps the classic 14px
 `#cccccc` type, the timeline and the user box (user, 2026-12-19, `wiki/desktop-look.md`).
 
 **The Six Steps Rule.** Font sizes are 11, 12, 13, 14, 16, 20 (+32, the greeting) — nothing else, and never

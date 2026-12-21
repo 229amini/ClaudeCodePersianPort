@@ -17,24 +17,27 @@
 
 @layer desktop {
 :root[data-look="desktop"] {
-  /* Colours, measured (wiki/desktop-look.md §Colours). */
-  --app-primary-background: #191919;
-  --app-secondary-background: #191919;
+  /* Colours, measured (wiki/desktop-look.md §Colours), except the ground:
+     Desktop's #191919 read as black to the user, who kept the web edition's
+     #1f1f1f main / #181818 sidebar (user, 2026-12-21). */
+  --app-primary-background: #1f1f1f;
+  --app-secondary-background: #1f1f1f;
   --app-input-background: #303030;
   --app-input-border: #303030;
   --app-menu-background: #303030;
   --app-primary-border-color: #303030;
-  --app-list-hover-background: #2a2a2a;
+  --app-list-hover-background: #2d2d2d;  /* #2a2a2a was for the #191919 ground */
   --app-list-active-background: #404040;
   --app-list-active-foreground: #f2f2f2;
   --app-primary-foreground: #f0f0f0;
   --app-secondary-foreground: #9c9c9c;
   --fg-faint: #8e8e8e;
-  --d-side: #1f1f1f;
+  --d-side: #181818;
   --d-add: #32d74b;
-  /* Type: prose 16 (Desktop's 1rem prose), chrome 14. */
-  --app-body-font-size: 16px;
-  --app-font-size: 14px;
+  /* Type: the classic 14 prose / 13 chrome, not Desktop's 16 / 14 - it read
+     too large in Vazirmatn (user, 2026-12-21, wiki/desktop-look.md). */
+  --app-body-font-size: 14px;
+  --app-font-size: 13px;
   /* The text column stays 680 (640 of text inside the 20px gutters): Desktop's
      ~565 of Latin text holds about what 640 of Persian does. */
   --log-gap: 16px;
@@ -75,10 +78,10 @@
   color: var(--app-primary-foreground);
 }
 :root[data-look="desktop"] .topbar-title {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 400;
 }
-:root[data-look="desktop"] .topbar-name { font-size: 14px; }
+:root[data-look="desktop"] .topbar-name { font-size: 13px; }
 :root[data-look="desktop"] .pane-actions { gap: 4px; opacity: 1; }
 :root[data-look="desktop"] .pane-btn {
   inline-size: 36px;
@@ -146,7 +149,7 @@
 }
 :root[data-look="desktop"] .comp-mark { display: none; }
 :root[data-look="desktop"] .comp-line .input {
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.6;
 }
 :root[data-look="desktop"] .comp-row {
@@ -186,7 +189,7 @@
 :root[data-look="desktop"] .comp-row .bar-chip {
   border: 0;
   background: none;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--app-primary-foreground);
 }
 :root[data-look="desktop"] .comp-row .bar-chip:hover { background: var(--app-list-hover-background); }
@@ -200,18 +203,21 @@
   gap: 2px;
   margin: 0 8px 4px;
 }
-/* «گفتگوی جدید» and «جست‌وجو» are nav rows: icon, 16px text, 40 tall. */
+/* «گفتگوی جدید» and «جست‌وجو» are nav rows: icon, 13px text, 36 tall.
+   Desktop's 16px / 40 / 20px icons read too large and loud in Vazirmatn; the
+   user compared it with the classic sidebar and kept the classic size
+   (user, 2026-12-21, wiki/desktop-look.md). */
 :root[data-look="desktop"] .new-chat {
-  min-height: 40px;
+  min-height: 36px;
   padding: 0 12px;
-  gap: 12px;
-  font-size: 16px;
+  gap: 8px;
+  font-size: 13px;
   font-weight: 400;
   border-radius: 8px;
 }
 :root[data-look="desktop"] .new-chat svg {
-  inline-size: 20px;
-  block-size: 20px;
+  inline-size: 16px;
+  block-size: 16px;
   color: var(--app-primary-foreground);
 }
 /* «چیدمان قاب‌ها» and «نمایش فهرست» are nav rows too, under «گفتگوی جدید»
@@ -223,33 +229,33 @@
   align-items: center;
   justify-content: flex-start;
   inline-size: auto;
-  min-height: 40px;
+  min-height: 36px;
   padding: 0 12px;
-  gap: 12px;
+  gap: 8px;
   border: 0;
   border-radius: 8px;
   background: none;
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 400;
   color: var(--app-primary-foreground);
 }
 :root[data-look="desktop"] .side-actions .layout-btn:hover,
 :root[data-look="desktop"] .side-actions .layout-btn[aria-expanded="true"] { background: var(--app-list-hover-background); }
-:root[data-look="desktop"] .side-actions .layout-btn svg { flex: none; inline-size: 20px; block-size: 20px; }
+:root[data-look="desktop"] .side-actions .layout-btn svg { flex: none; inline-size: 16px; block-size: 16px; }
 .d-nav-label { display: none; }
 :root[data-look="desktop"] .d-nav-label { display: inline; }
 :root[data-look="desktop"] body.rail .d-nav-label { display: none; }
 :root[data-look="desktop"] .side-search {
   inline-size: calc(100% - 16px);
   margin: 0 8px 12px;
-  min-height: 40px;
-  padding-right: 44px;
+  min-height: 36px;
+  padding-right: 36px;
   border: 0;
   border-radius: 8px;
   background-color: transparent;
   background-position: right 12px center;
-  background-size: 20px 20px;
-  font-size: 16px;
+  background-size: 16px 16px;
+  font-size: 13px;
 }
 :root[data-look="desktop"] .side-search:hover { background-color: var(--app-list-hover-background); }
 :root[data-look="desktop"] .side-search::placeholder { color: var(--app-primary-foreground); }
@@ -276,12 +282,12 @@
 }
 :root[data-look="desktop"] .proj[data-current="true"] .proj-head { color: var(--app-secondary-foreground); }
 
-/* Conversation rows: 16px text, 40 tall, selection a neutral #404040. */
+/* Conversation rows: 13px text, 32 tall, selection a neutral #404040. */
 :root[data-look="desktop"] .sess,
 :root[data-look="desktop"] .tab-row .tab-open {
-  min-height: 40px;
+  min-height: 32px;
   padding: 0 12px;
-  font-size: 16px;
+  font-size: 13px;
 }
 :root[data-look="desktop"] .proj-sessions li,
 :root[data-look="desktop"] .tab-row,
@@ -291,12 +297,25 @@
 :root[data-look="desktop"] .sess-when { font-size: 13px; }
 
 :root[data-look="desktop"] .side-item {
-  min-height: 40px;
-  gap: 12px;
-  font-size: 16px;
+  min-height: 36px;
+  gap: 8px;
+  font-size: 13px;
   border-radius: 8px;
 }
-:root[data-look="desktop"] .side-item svg { inline-size: 20px; block-size: 20px; }
+:root[data-look="desktop"] .side-item svg { inline-size: 16px; block-size: 16px; }
+
+/* The sidebar's text is the transcript's #cccccc, not Desktop's #f0f0f0: at
+   the same size the brighter grey read loud (user, 2026-12-21). The alias is
+   restated because a custom property resolves where it is declared. */
+:root[data-look="desktop"] #sidebar {
+  --app-primary-foreground: #cccccc;
+  --fg: var(--app-primary-foreground);
+}
+
+/* Contrast floor (4.5:1, audit_ui.py) on the lighter #1f1f1f ground. */
+:root[data-look="desktop"] .tab-row[data-current="true"] .tab-close { opacity: 1; color: var(--app-list-active-foreground); }
+:root[data-look="desktop"] .tool-branch .glyph { opacity: .85; }
+:root[data-look="desktop"] .dn { color: #b4b4b4; }
 
 /* --- the start page: Desktop's greeting ------------------------------------ */
 :root[data-look="desktop"] .d-greet {
@@ -329,7 +348,7 @@
   background: none;
   color: var(--app-primary-foreground);
   font: inherit;
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.6;
   outline: none;
 }
@@ -349,12 +368,12 @@
   gap: 8px;
   min-inline-size: 0;
   max-inline-size: 60%;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--app-primary-foreground);
 }
 :root[data-look="desktop"] .d-home-folder bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root[data-look="desktop"] .d-home-folder svg { flex: none; }
-:root[data-look="desktop"] .d-home-more { margin-inline-start: auto; font-size: 14px; }
+:root[data-look="desktop"] .d-home-more { margin-inline-start: auto; font-size: 13px; }
 :root[data-look="desktop"] .d-home-more { color: var(--app-secondary-foreground); }
 }
 
@@ -377,7 +396,7 @@
 :root[data-look="desktop"] #grid:not([data-split="1"]) .topbar { min-height: 36px; padding: 0 12px; }
 :root[data-look="desktop"] #grid:not([data-split="1"]) .pane-btn { inline-size: 28px; block-size: 28px; }
 :root[data-look="desktop"] #grid:not([data-split="1"]) .pane-btn svg { inline-size: 16px; block-size: 16px; }
-:root[data-look="desktop"] #grid:not([data-split="1"]) .topbar-title { font-size: 14px; }
+:root[data-look="desktop"] #grid:not([data-split="1"]) .topbar-title { font-size: 13px; }
 /* Split cells are short (a 1000x700 window gives a 2x2 cell ~330px): the
    composer goes back to the pane's own density so the conversation keeps
    its share of the column (test_split LOG_SHARE). */
