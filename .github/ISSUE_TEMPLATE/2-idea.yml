@@ -20,11 +20,3 @@ body:
     attributes:
       label: چرا به کارتان می‌آید؟
       description: برای چه کاری لازمش دارید؟ یک مثال واقعی خیلی کمک می‌کند.
-  - type: dropdown
-    id: edition
-    attributes:
-      label: با کدام نسخه کار می‌کنید؟
-      options:
-        - کلاد فارسی
-        - کلاد فارسی — ترمینال
-        - هر دو

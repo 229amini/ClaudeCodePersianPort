@@ -21,21 +21,11 @@ body:
     attributes:
       label: عکس صفحه
       description: عکس را همین‌جا بکشید و رها کنید (Paste هم کار می‌کند).
-  - type: dropdown
-    id: edition
-    attributes:
-      label: کدام نسخه؟
-      options:
-        - کلاد فارسی
-        - کلاد فارسی — ترمینال
-        - هر دو
-    validations:
-      required: true
   - type: input
     id: version
     attributes:
       label: شمارهٔ نسخه
-      description: پایین نوار کناری برنامه نوشته شده، مثلاً v1.8.0 یا v0.8.0.
+      description: شمارهٔ نسخهٔ برنامه، مثلاً 1.18.0.
   - type: input
     id: windows
     attributes:

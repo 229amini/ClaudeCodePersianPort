@@ -66,17 +66,14 @@
   با نشانی و نام کاربری اضافه می‌کنید و هر سرور در یک زبانه بالای پنجره باز می‌شود.
 - **نصب با دوبار کلیک.** اگر پایتون یا Claude Code نصب نباشد، نصب‌کننده نصبشان می‌کند و هر
   جا کاری از شما لازم باشد، به فارسی می‌گوید.
-- **روی کامپیوتر خودتان.** برنامه فقط به `127.0.0.1` گوش می‌دهد و چیزی به جایی نمی‌فرستد.
-  تنها ترافیک بیرونی مال خود Claude Code است.
+- **روی کامپیوتر خودتان.** برنامه فقط به `127.0.0.1` گوش می‌دهد. جز ترافیک خود Claude Code،
+  روزی یک شمارهٔ تصادفی و شمارهٔ نسخه می‌فرستد تا تعداد کاربران معلوم شود. این را در
+  «تنظیمات» خاموش می‌کنید.
 
-## دو نسخه با یک موتور
-
-| | |
-|---|---|
-| <img src="docs/screenshots/web-home.png" alt="نسخهٔ پنجره‌ای: صفحهٔ شروع" width="420"> | <img src="docs/screenshots/terminal-panes.png" alt="نسخهٔ ترمینالی: سه گفتگو کنار هم" width="420"> |
-| **«کلاد فارسی»:** پنجرهٔ گفتگو با دکمه و منو، برای کسی که نمی‌خواهد دستوری حفظ کند. | **«کلاد فارسی — ترمینال»:** شبیه ترمینال `claude`، با دستورهای `/`، کلیدهای میان‌بر و تا شش گفتگو کنار هم. |
-
-نصب‌کننده برای هر دو نسخه یک میان‌بر روی دسکتاپ می‌گذارد.
+<div align="center">
+<img src="docs/screenshots/terminal-panes.png" alt="سه گفتگو کنار هم در یک پنجره" width="760">
+<br><sub>دستورهای <code>/</code> و کلیدهای میان‌بر ترمینال <code>claude</code> اینجا هم کار می‌کنند و تا شش گفتگو کنار هم باز می‌شوند.</sub>
+</div>
 
 <div align="center">
 <img src="docs/screenshots/terminal-permission.png" alt="کلاد پیش از نوشتن فایل به فارسی اجازه می‌گیرد و تغییر را نشان می‌دهد" width="760">
@@ -89,7 +86,7 @@
    (فایل `Source code (zip)`، یا دکمهٔ سبز **Code** بالای همین صفحه و بعد **Download ZIP**)
    و از حالت فشرده خارج کنید.
 ۲. روی **`persian-claude-gui\setup.bat`** دوبار کلیک کنید.
-۳. میان‌بر «کلاد فارسی» یا «کلاد فارسی — ترمینال» را از دسکتاپ باز کنید.
+۳. میان‌بر «کلاد فارسی» را از دسکتاپ باز کنید.
 
 **پیش‌نیاز:** ویندوز ۱۰ یا ۱۱، مرورگر Edge (که روی ویندوز هست)، و یک **حساب Claude** که
 Claude Code با آن کار کند (اشتراک Pro یا Max، یا حساب Console). اگر هنوز وارد حساب نشده‌اید،
@@ -159,16 +156,15 @@ project keeps the CLI and replaces only the screen.
 
 ### Features
 
-- **Persian interface** in both editions: menus, buttons, the permission dialog, error messages
-  and the built-in guide (`static/help.html`).
+- **Persian interface**: menus, buttons, the permission dialog, error messages and the
+  built-in guide (`static-terminal/help.html`).
 - **Mixed lines in order.** Paths, commands, inline code, URLs and version numbers are isolated
   so they keep their place inside Persian sentences. Windows paths always lay out left to
   right.
 - **ZWNJ on <kbd>Shift</kbd>+<kbd>Space</kbd>**, preserved on the way to the CLI and back.
 - **Permission prompts in Persian**, with the real diff for Edit, Write and MultiEdit. Four
   approval postures: plan, ask (default), accept edits and approve all.
-- **Several conversations at once**: 1, 2 or 4 panes in the web edition, 1 to 6 with draggable
-  dividers in the terminal edition.
+- **Several conversations at once**: 1 to 6 panes with draggable dividers.
 - **Sessions**: a sidebar of projects and their conversations, search across all of them,
   rename, pinned messages, resume after a crash, and a new conversation forked from any message
   (the source conversation is left as it was).
@@ -185,27 +181,21 @@ project keeps the CLI and replaces only the screen.
   file mentions, input history with ↑ and <kbd>Ctrl</kbd>+<kbd>R</kbd>, `/export` and
   `/branch`.
 - **One double-click install**: `setup.bat` installs Python and Claude Code when they are
-  missing, writes a desktop shortcut for each edition, and walks a user who has not logged in
+  missing, writes a desktop shortcut, and walks a user who has not logged in
   through `claude` login in Persian.
 
-### Two editions, one engine
+### One app
 
-| | Claude Persian (web) | Claude Persian, terminal edition |
-|---|---|---|
-| Folder | `persian-claude-gui/static/` | `persian-claude-gui/static-terminal/` |
-| Version | 1.x (tags `v1.*`) | 0.x (tags `terminal-v0.*`) |
-| Shape | chat window with buttons and menus | one column drawn after the Ink TUI: `/` commands, the TUI's key chords, its wording in Persian |
-| Panes | 1, 2 or 4 | 1 to 6, draggable dividers |
-| Sidebar | projects, then their conversations | same, collapsible to a 48 px rail |
-
-Both are served by the same `server.py` and chosen with `--ui web` or `--ui terminal`.
+Until 1.17 the project shipped two editions. From 1.18.0 there is one: the former terminal
+edition (`persian-claude-gui/static-terminal/`, tags `terminal-v0.*` until then), now named
+«کلاد فارسی» and versioned 1.18+. The web edition is retired; `--ui web` opens the same app.
 
 ### Install
 
 1. Download the [latest release](https://github.com/229amini/ClaudeCodePersianPort/releases/latest)
    (`Source code (zip)`) and unzip it.
 2. Double-click `persian-claude-gui\setup.bat`.
-3. Open either desktop shortcut.
+3. Open the «کلاد فارسی» desktop shortcut.
 
 Requirements: Windows 10 or 11, Microsoft Edge, and a Claude account that can run Claude Code
 (Pro, Max or Console). Setup installs Python 3.12 and Claude Code if they are missing, logs
@@ -218,7 +208,7 @@ a real machine.
 Three processes in one chain. No framework, no build step, no npm, no CDN:
 
 ```
-Edge --app=http://127.0.0.1:PORT/?t=TOKEN    window with no browser UI, static/ UI
+Edge --app=http://127.0.0.1:PORT/?t=TOKEN    window with no browser UI, static-terminal/ UI
    ↓ POST /api/*        ↑ SSE GET /api/events
 server.py (Python 3.12, stdlib only)         subprocess manager, NDJSON parser,
    ↓ stdin stream-json  ↑ stdout stream-json  transcript reader, permission broker
@@ -262,7 +252,9 @@ U+200C.
   `secrets.compare_digest`.
 - The server lives as long as the window: about 10 seconds after the last event stream closes,
   it stops the `claude` subprocess and exits.
-- Nothing is uploaded anywhere. All traffic that leaves the machine is the CLI's own.
+- Apart from the CLI's own traffic, the app sends one anonymous heartbeat a day (a random id,
+  the version, the edition and the OS family). Settings → General → Privacy turns it off, and
+  so does `PCG_HEARTBEAT=0`.
 
 ### Development
 
@@ -270,8 +262,8 @@ U+200C.
 # with a console (resolve <python> on your machine; do not rely on the Store alias)
 <python> persian-claude-gui\server.py --cwd <project> --no-window
 
-# with the Edge window; --ui terminal for the terminal edition (default: web)
-<python> persian-claude-gui\server.py --cwd <project> --ui terminal
+# with the Edge window
+<python> persian-claude-gui\server.py --cwd <project>
 
 # full bootstrap into a throwaway location (leaves a real install alone)
 .\persian-claude-gui\setup.ps1 -DeployRoot C:\tmp\pcg -ProjectDir C:\tmp\proj `
@@ -279,18 +271,17 @@ U+200C.
 ```
 
 Set `PYTHONIOENCODING=utf-8` before driving the server from PowerShell. The front-end is plain
-ES modules: edit a file under `static/` or `static-terminal/` and reload the window.
+ES modules: edit a file under `static-terminal/` and reload the window.
 
 ```
 persian-claude-gui/
   server.py              the engine: HTTP, SSE, CLI processes, permission broker
-  static/                web edition (index.html, js/, style.css, strings.fa.js, help.html)
-  static-terminal/       terminal edition, same layout
+  static-terminal/       the window (index.html, js/, style.css, strings.fa.js, help.html)
   setup.bat, setup.ps1   Windows bootstrap
   run_spec_test.py, test_*.py, smoke_test.py   checks
 ```
 
-All user-visible text lives in `strings.fa.js`, one per edition.
+All user-visible text lives in `static-terminal/strings.fa.js`.
 
 ### Checks
 
