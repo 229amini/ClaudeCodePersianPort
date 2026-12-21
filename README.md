@@ -76,7 +76,7 @@
 </div>
 
 <div align="center">
-<img src="docs/screenshots/terminal-permission.png" alt="کلاد پیش از نوشتن فایل به فارسی اجازه می‌گیرد و تغییر را نشان می‌دهد" width="760">
+<img src="docs/screenshots/terminal-permission.png" alt="کلاد پیش از تغییر یک فایل به فارسی اجازه می‌گیرد" width="760">
 <br><sub>پیش از هر تغییر می‌بینید کلاد چه می‌خواهد بکند و با زدن یک عدد جواب می‌دهید.</sub>
 </div>
 
