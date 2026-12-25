@@ -4904,7 +4904,9 @@ button.ag-row:hover, button.ag-row:focus-visible { background: var(--surface); c
 .tk-finished:hover { background: none; color: var(--fg); }
 .tk-stop { flex: none; inline-size: 24px; block-size: 24px; border: 1px solid var(--border);
            border-radius: 6px; position: relative; }
-.tk-stop { display: grid; place-items: center; }
+/* flex, not grid: the shared 24px-chip rule further down sets the display, and
+   without this the square sat at the start edge (2026-12-25). */
+.tk-stop { justify-content: center; }
 .tk-stop::before { content: ""; inline-size: 8px; block-size: 8px; border-radius: 2px;
                    background: var(--fg-muted); }
 .tk-stop:hover { background: var(--surface-2); }

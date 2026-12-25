@@ -18,9 +18,11 @@ Per scene and window size it reports, from the live DOM in Playwright Chromium:
             specificity (2026-12-21)
 - notip:    an icon-only control (no words drawn) with no `title`: its aria-label
             reaches a screen reader, but a pointer user hovering it learns nothing
+- offcentre: a small square control whose mark is not in its middle (the tasks panel's
+            stop square sat at the start edge, 2026-12-25)
 
 Nothing here gates a release; it is the checklist a "looks fine" was standing in for.
-Exit code is the number of contrast + cut + target + noname + nofocus findings, capped.
+Exit code is the number of contrast + cut + target + noname + nofocus + offcentre findings, capped.
 """
 
 from __future__ import annotations
@@ -72,7 +74,7 @@ AUDIT_JS = r"""
     return `${el.tagName.toLowerCase()}${cls ? "." + cls : ""} «${t.slice(0, 40)}»`;
   };
   const out = {contrast: [], tiny: [], cut: [], target: [], noname: [], nofocus: [], offgrid: [],
-               nohover: [], clay: [], notip: []};
+               nohover: [], clay: [], notip: [], offcentre: []};
   // Text: every element that directly owns a non-blank text node.
   const seen = new Set();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -140,6 +142,20 @@ AUDIT_JS = r"""
     const words = (el.innerText || "").replace(/[\s\u200c]/g, "");
     if (clickable && !/[\p{L}\p{N}]{2,}/u.test(words) && !el.title && !el.closest("[title]"))
       out.notip.push(label(el) + (el.getAttribute("aria-label") ? "" : " (no aria-label)"));
+    if (clickable && !/[\p{L}\p{N}]{2,}/u.test(words) && r.width <= 48 && Math.abs(r.width - r.height) <= 4) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      // The icon, where there is one: a count badge hangs off its corner on purpose.
+      const c = (el.querySelector("svg") ?? range).getBoundingClientRect(), cs = getComputedStyle(el);
+      if (c.width > 0) {
+        const dx = (c.left + c.right - r.left - r.right) / 2, dy = (c.top + c.bottom - r.top - r.bottom) / 2;
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2)
+          out.offcentre.push(`${label(el)} by ${dx.toFixed(1)},${dy.toFixed(1)}px`);
+      } else if (/flex/.test(cs.display) && (cs.justifyContent !== "center" || cs.alignItems !== "center")) {
+        // Drawn by ::before, which has no rect of its own to measure.
+        out.offcentre.push(`${label(el)} ::before, justify ${cs.justifyContent} / align ${cs.alignItems}`);
+      }
+    }
   }
   // Focus rings, inside dialogs only (focusing everything would scroll the page).
   const before = document.activeElement;
@@ -226,7 +242,7 @@ def hover_pass(page) -> tuple[list[str], list[str]]:
     return none, clay
 
 
-GATED = ("contrast", "cut", "target", "noname", "nofocus")
+GATED = ("contrast", "cut", "target", "noname", "nofocus", "offcentre")
 
 
 def main() -> int:
@@ -285,7 +301,7 @@ def main() -> int:
             print(f"== {k}: {len(items)} distinct")
             for item, where in sorted(items.items()):
                 print(f"    {item}   [{', '.join(sorted(where))[:80]}]")
-    print(f"{total} findings (contrast+cut+target+noname+nofocus)")
+    print(f"{total} findings (contrast+cut+target+noname+nofocus+offcentre)")
     return min(total, 100)
 
 
