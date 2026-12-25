@@ -203,7 +203,7 @@ const toolResult = (tab, id, content) =>
   ev(tab, {type: "user", message: {content: [{type: "tool_result", tool_use_id: id, content}]}});
 
 function status(tab, cwd) {
-  ev(tab, {type: "system", subtype: "init", model: "claude-opus-5-5", cwd,
+  ev(tab, {type: "system", subtype: "init", per_turn_effort_active: true, model: "claude-opus-5-5", cwd,
            permissionMode: "acceptEdits", output_style: "default",
            session_id: "0f9c2a71-4b3d-4e51-9a77-2c1e5d80ab3f",
            slash_commands: ["clear", "compact", "model", "status", "help"]});

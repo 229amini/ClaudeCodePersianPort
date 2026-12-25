@@ -228,7 +228,7 @@ function placeSide(sub, row, menu, toCss) {
    `footer`: [{title, icon?, value?, note?, chevron?, disabled?, onClick}] — rows
    under a rule that are not choices of THIS list (the mode menu's response
    style, and its count of what «خودکار» approved).
-   `effort`: {title, levels, current, label, onPick} — the effort row at the
+   `effort`: {title, levels, current, label, note, onPick} — the effort row at the
    foot, «تلاش (زیاد)» and a small track, so the level is set where the model
    and the mode are. Picking a level does not close the menu; a row does.
    `note`: a muted line at the very foot.
@@ -370,6 +370,11 @@ export function openMenu(anchor, { title, hint, rows, onPick, toCss, footer, eff
     if (effort?.levels?.length) {
       if (!foot.length) box.append(el("hr", "bar-rule"));
       box.append(effortControl({ ...effort, onPick: effortPick }));
+      if (effort.note) {
+        const p = el("p", "bar-note bar-effort-note", effort.note);
+        p.dir = "auto";
+        box.append(p);
+      }
     }
     if (note) {
       const p = el("p", "bar-note", note);
@@ -626,6 +631,30 @@ export function openUsage(anchor, { data, refresh, onCompact, onAccounts, toCss 
   });
   pop.querySelector(".bar-btn")?.focus();
   return pop;
+}
+
+/* The context figure while a turn runs. get_context_usage answers after a turn,
+   so an auto-compaction in the middle of one left the ring on the old number
+   until the end. Every main-loop reply names the size of the prompt it was sent
+   (input + cache read + cache write), which is the CLI's own `totalTokens`
+   (268,525 both ways, measured 2026-12-25 on 2.1.355); the window comes from
+   the CLI's last answer. Null when there is nothing safe to say: no answer yet,
+   or one about another model, whose window may differ. The growth is all
+   conversation, so it lands in «Messages». */
+export function liveContext(detail, usage, model) {
+  const max = detail?.raw_max ?? detail?.max;
+  const total = (usage?.input_tokens ?? 0) + (usage?.cache_read_input_tokens ?? 0)
+    + (usage?.cache_creation_input_tokens ?? 0);
+  const bare = (id) => String(id ?? "").replace(/\[.*\]$/, "");
+  if (!max || !total || total === detail.total) return null;
+  if (!detail.model || bare(detail.model) !== bare(model)) return null;
+  const grown = total - (detail.total ?? 0);
+  return {
+    context: Math.round(total / max * 100),
+    contextDetail: { ...detail, total,
+      categories: (detail.categories ?? []).map((c) => c.name === "Messages"
+        ? { ...c, tokens: Math.max(0, c.tokens + grown) } : c) },
+  };
 }
 
 /* The ring on the bar: how full the context is, at a glance (claude.ai's ◔). */

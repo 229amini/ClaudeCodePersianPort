@@ -27,7 +27,7 @@ import { cliUpdateRow } from "./cliupdate.js";
 import { tellHost } from "./hosts.js";
 /* A leaf (it imports only api.js): the usage wall's account buttons. */
 import { wallAccounts, withMail } from "./login.js";
-import { paintRing, noteCache, paintCache } from "./bar.js";
+import { paintRing, noteCache, paintCache, liveContext } from "./bar.js";
 import { scheduleFocus } from "./focus.js";
 import { decorate, setPinned, paintRail, jumpTo, changeCard, pinLabel, markTurnEnd, thumbs,
          foldLong, openDiff, closeDiff } from "./marks.js";
@@ -2313,12 +2313,22 @@ export function postureText(name) {
   return POSTURE_ROW[name]?.text() ?? "";
 }
 
-export function setStatus(patch) {
+/* A main-loop reply's own prompt size, between two get_context_usage answers
+   (bar.js liveContext). The notice above the composer hears of a FALL only (a
+   compaction clears it): mid-turn, near the limit, the CLI compacts by itself,
+   and a card asking for it would be noise. */
+function noteLiveContext(message) {
+  const patch = liveContext(state.status.contextDetail, message?.usage, message?.model);
+  if (!patch) return;
+  setStatus(patch, { quiet: patch.context >= (state.status.context ?? 0) });
+}
+
+export function setStatus(patch, { quiet = false } = {}) {
   Object.assign(state.status, patch);
   // One number, two readers: the meter below and the notice above the composer.
   // Driving the notice from here means every source of a context figure (the
   // CLI's own get_context_usage, and the `result` fallback) feeds it for free.
-  if (typeof patch.context === "number") toChrome("context", patch.context);
+  if (typeof patch.context === "number" && !quiet) toChrome("context", patch.context);
   // state.status IS the tab's own statusline data (the scope carries it), so a
   // background tab has already recorded everything above; only the paint belongs
   // to a cell, and app.js repaints from the scope at switch time.
@@ -2592,6 +2602,11 @@ export function renderEvent(ev) {
         // setStatus writes the TAB's own status object, so a
         // background conversation records its style without painting it.
         if (ev.output_style) setStatus({ style: ev.output_style });
+      } else if (ev.subtype === "per_turn_effort_changed") {
+        // The API refused the effort inside the conversation: from here to the
+        // next init a level change rewrites the cached prefix. The CLI reports
+        // only this direction (its own schema, 2.1.355).
+        toChrome("perTurnEffort", false);
       } else if (ev.subtype === "compact_boundary") {
         renderCompactBoundary(ev.compact_metadata);
         if (state.status.cache) setStatus({ cache: { ...state.status.cache, compacted: true } });
@@ -2615,6 +2630,11 @@ export function renderEvent(ev) {
       // LIVE token source there is. The `assistant` event below carries the
       // settled figure, and neither alone is right: this one resets to zero at
       // every message boundary, that one arrives only after the message ends.
+      if (inner?.type === "message_start") {
+        // The first word after a compaction, seconds before the reply closes.
+        if (!ev.parent_tool_use_id) noteLiveContext(inner.message);
+        return;
+      }
       if (inner?.type === "message_delta") {
         if (state.pulse && typeof inner.usage?.output_tokens === "number") {
           state.pulse.live = inner.usage.output_tokens;
@@ -2809,6 +2829,7 @@ export function renderEvent(ev) {
         // each would rebuild the whole status line for one chip.
         state.status.cache = noteCache(state.status.cache, ev.message.usage, at);
         paintCache(state.cell?.root?.querySelector(".bar-cache"), state.status.cache);
+        noteLiveContext(ev.message);
       }
       return;
     }

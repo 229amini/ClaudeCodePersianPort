@@ -1851,7 +1851,7 @@ export function makeComposer(root, cell) {
           const r = ctx?.ok ? ctx.response : null;
           if (r && typeof r.percentage === "number") {
             paint({ context: r.percentage, detail: {
-              total: r.totalTokens, max: r.maxTokens,
+              total: r.totalTokens, max: r.maxTokens, raw_max: r.rawMaxTokens, model: r.model,
               threshold: r.isAutoCompactEnabled ? r.autoCompactThreshold : null,
               categories: r.categories ?? [] } });
           }

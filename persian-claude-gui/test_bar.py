@@ -47,7 +47,7 @@ PROBE_NAME = "_bar_probe.html"
 PROBE_JS = r"""
 <pre id="probe-out" hidden></pre>
 <script type="module">
-import { routeEvent, applyTabs } from "/static/js/app.js";
+import { routeEvent, applyTabs, cells } from "/static/js/app.js";
 import { fmtReset, limitRows } from "/static/js/bar.js";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const FA = window.STRINGS;
@@ -333,10 +333,13 @@ const NOW = Date.now();
   ev({ type: "system", subtype: "init", model: "claude-opus-5-5", cwd: "C:/kar",
        permissionMode: "default", session_id: "s1", per_turn_effort_active: true });
   await sleep(20);
+  pop()?.hidePopover(); await sleep(20);
+  r = await track();
   mark = calls.length;
   if (r) { r.value = r.max; r.dispatchEvent(new Event("input")); r.dispatchEvent(new Event("change")); }
   await sleep(40);
   out.ultraPost = since(mark).filter((c) => c.url === "/api/effort").map((c) => c.body.level).join();
+  out.cheapNote = pop()?.querySelector(".bar-effort-note")?.textContent === FA.effortKeepsCache;
   out.cheapAsked = !!pop()?.classList.contains("bar-confirm");
   out.ultraLabel = pop()?.querySelector(".bar-slider-now")?.textContent ?? "";
   pop()?.hidePopover(); await sleep(20);
@@ -345,13 +348,54 @@ const NOW = Date.now();
   ev({ type: "system", subtype: "init", model: "claude-opus-5-5", cwd: "C:/kar",
        permissionMode: "default", session_id: "s1", per_turn_effort_active: false });
   await sleep(20);
+  // The API refusing per-turn effort mid-session flips a true to false.
+  ev({ type: "system", subtype: "init", model: "claude-opus-5-5", cwd: "C:/kar",
+       permissionMode: "default", session_id: "s1", per_turn_effort_active: true });
+  ev({ type: "system", subtype: "per_turn_effort_changed" });
+  await sleep(20);
   r = await track();
+  out.costNote = pop()?.querySelector(".bar-effort-note")?.textContent === FA.effortDropsCache;
   mark = calls.length;
   if (r) { r.value = "3"; r.dispatchEvent(new Event("change")); }
   await sleep(40);
   out.costAsked = !!pop()?.classList.contains("bar-confirm") && !since(mark).some((c) => c.url === "/api/effort");
   pop()?.querySelector(".bar-confirm .is-primary")?.click(); await sleep(40);
   out.costPost = since(mark).filter((c) => c.url === "/api/effort").map((c) => c.body.level).join();
+  pop()?.hidePopover(); await sleep(20);
+  // `/effort`'s own list asks the same question.
+  ev({ type: "wrapper", subtype: "effort", effort: "medium", ultracode_available: true });
+  const opts = () => [...(cell()?.querySelectorAll("dialog[open] .opt") ?? [])];
+  const press = (row) => row?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  mark = calls.length;
+  cells[0].controls.openEffortPicker(); await sleep(20);
+  press(opts()[2]); await sleep(40);
+  out.listAsked = opts().length === 2 && !since(mark).some((c) => c.url === "/api/effort");
+  press(opts()[0]); await sleep(40);
+  out.listPost = since(mark).filter((c) => c.url === "/api/effort").map((c) => c.body.level).join();
+
+  // The ring follows a running turn. A compaction in the middle of one used to
+  // leave it on the old figure until the turn ended (2026-12-25).
+  const dash = () => (q(".bar-ring-fill")?.style.strokeDasharray ?? "").split(/[ ,]/)[0];
+  const starts = (model, tokens, parent) => ev({ type: "stream_event", parent_tool_use_id: parent ?? null,
+    event: { type: "message_start", message: { model, usage: { input_tokens: 2,
+      cache_read_input_tokens: tokens - 2, cache_creation_input_tokens: 0 } } } });
+  ev({ type: "wrapper", subtype: "usage", context: 80, context_detail: { total: 360000, max: 450000,
+       raw_max: 450000, model: "claude-opus-5-5[1m]", threshold: 417000, categories: [
+         { name: "Skills", tokens: 10000, color: "warning", kind: "used" },
+         { name: "Messages", tokens: 350000, color: "purple", kind: "used" }] } });
+  starts("claude-opus-5-5", 414000);
+  out.liveUp = dash();
+  out.liveQuiet = !!q("#context-notice, .context-notice")?.hidden;
+  starts("claude-opus-5-5", 9000, "toolu_helper");
+  starts("claude-haiku-4-5", 9000);
+  out.liveOthers = dash();
+  ev({ type: "system", subtype: "compact_boundary", compact_metadata: { pre_tokens: 414000, post_tokens: 31892 } });
+  starts("claude-opus-5-5", 90000);
+  out.liveDown = dash();
+  q(".bar-ring")?.click(); await sleep(60);
+  out.liveFigure = pop()?.querySelector(".bar-figure")?.textContent ?? "";
+  out.liveBar = [...(pop()?.querySelectorAll(".bar-context .bar-seg") ?? [])]
+    .reduce((n, x) => n + parseFloat(x.style.inlineSize), 0).toFixed(1);
   pop()?.hidePopover(); await sleep(20);
   // That message's turn ends, so what follows starts idle.
   ev({ type: "result", subtype: "success", is_error: false, duration_ms: 10 });
@@ -569,6 +613,19 @@ def checks(m: dict, fa_limits: tuple[str, ...]) -> list[tuple[str, bool, str]]:
     check("one that rewrites the cache (per_turn_effort_active false) asks, and posts only on yes",
           m.get("costAsked") is True and m.get("costPost") == "xhigh",
           f"asked {m.get('costAsked')} / posted «{m.get('costPost')}»")
+    check("the line under the effort track says what a change does to the cache",
+          m.get("cheapNote") is True and m.get("costNote") is True,
+          f"keeps {m.get('cheapNote')} / drops {m.get('costNote')} (after per_turn_effort_changed)")
+    check("`/effort`'s list asks too, and posts only on yes",
+          m.get("listAsked") is True and m.get("listPost") == "high",
+          f"asked {m.get('listAsked')} / posted «{m.get('listPost')}»")
+    check("the ring follows a running turn, without a compact card mid-turn",
+          m.get("liveUp") == "92" and m.get("liveQuiet") is True, f"{m.get('liveUp')} / quiet {m.get('liveQuiet')}")
+    check("...not a helper's prompt, nor another model's",
+          m.get("liveOthers") == "92", str(m.get("liveOthers")))
+    check("...and falls right after a mid-turn compaction, the panel's figure and bar with it",
+          m.get("liveDown") == "20" and "۹۰" in (m.get("liveFigure") or "") and m.get("liveBar") == "20.0",
+          f"{m.get('liveDown')} / {m.get('liveFigure')} / {m.get('liveBar')}")
     # «خودکار», the CLI's own auto mode (2026-12-18), is the fifth posture.
     postures = 5
     check(f"the mode menu lists the {postures} postures and a digit picks",

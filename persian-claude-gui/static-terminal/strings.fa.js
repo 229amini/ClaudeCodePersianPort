@@ -1291,6 +1291,9 @@ window.FA = {
   // cached prefix (system/init.per_turn_effort_active false).
   effortSwitchAsk: "با عوض‌کردن میزان تفکر، حافظهٔ موقت (کش) این گفتگو از نو ساخته می‌شود و کل آن (حدود {n} توکن) دوباره خوانده می‌شود. عوض شود؟",
   effortSwitchAskPlain: "با عوض‌کردن میزان تفکر، حافظهٔ موقت (کش) این گفتگو از نو ساخته می‌شود و کل آن دوباره خوانده می‌شود. عوض شود؟",
+  // Under the effort track, mid-conversation: which of the two it is.
+  effortKeepsCache: "عوض‌کردن این سطح، کش گفتگو را از بین نمی‌برد.",
+  effortDropsCache: "عوض‌کردن این سطح، کش گفتگو را از نو می‌سازد.",
   barAutoCount: "{n} کار بی‌پرسش انجام شد",
   barEffort: "تلاش",
   barUsage: "زمینه و مصرف",

@@ -1275,6 +1275,7 @@ def _stub_session(hub):
         if subtype == "get_context_usage":
             return {"subtype": "success", "response": {
                 "percentage": 12.5, "totalTokens": 125, "maxTokens": 1000,
+                "rawMaxTokens": 1000, "model": "claude-opus-5-5",
                 "autoCompactThreshold": 967, "isAutoCompactEnabled": True,
                 "categories": [{"name": "Messages", "tokens": 100, "color": "purple",
                                 "kind": "used", "extra": "dropped"}]}}
@@ -1336,7 +1337,8 @@ try:
     check("the composer bar gets the whole rate_limits object, per-model rows included",
           usage.get("limits", {}).get("model_scoped", [{}])[0].get("display_name") == "Fable")
     check("...and the context by category, with the auto-compact threshold",
-          usage.get("context_detail") == {"total": 125, "max": 1000, "threshold": 967,
+          usage.get("context_detail") == {"total": 125, "max": 1000, "raw_max": 1000,
+              "model": "claude-opus-5-5", "threshold": 967,
               "categories": [{"name": "Messages", "tokens": 100, "color": "purple", "kind": "used"}]})
     check("get_usage skips the seven-day behaviors scan nothing reads",
           spawned.params.get("get_usage") == {"skip_behaviors": True})

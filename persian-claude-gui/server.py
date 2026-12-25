@@ -5479,6 +5479,29 @@ class ClaudeSession:
             if statusline:     # the process went away; say what we know
                 self._publish_statusline(generation)
 
+    @staticmethod
+    def context_patch(body: dict) -> dict:
+        """A get_context_usage answer as the window's usage patch, {} if it
+        names no percentage. The composer bar's context panel draws the same
+        numbers the TUI's /context does, category by category; `raw_max` and
+        `model` are what let the window follow a running turn between two of
+        these answers (render.js noteLiveContext)."""
+        if not isinstance(body.get("percentage"), (int, float)):
+            return {}
+        return {"context": body["percentage"],
+                "context_detail": {
+                    "total": body.get("totalTokens"),
+                    "max": body.get("maxTokens"),
+                    "raw_max": body.get("rawMaxTokens"),
+                    "model": body.get("model"),
+                    "threshold": body.get("autoCompactThreshold")
+                    if body.get("isAutoCompactEnabled") else None,
+                    "categories": [
+                        {k: c.get(k) for k in ("name", "tokens", "color", "kind")}
+                        for c in (body.get("categories") or [])
+                        if isinstance(c, dict)],
+                }}
+
     def _publish_usage_inner(self, generation: int, statusline: bool) -> None:
         def publish(patch: dict) -> None:
             if patch and generation == self._generation:
@@ -5520,20 +5543,7 @@ class ClaudeSession:
         context = self.control("get_context_usage", timeout=CONTEXT_USAGE_TIMEOUT)
         if context.get("subtype") == "success":
             body = context.get("response") or {}
-            if isinstance(body.get("percentage"), (int, float)):
-                publish({"context": body["percentage"],
-                         # The composer bar's context panel: the same numbers
-                         # the TUI's /context draws, category by category.
-                         "context_detail": {
-                             "total": body.get("totalTokens"),
-                             "max": body.get("maxTokens"),
-                             "threshold": body.get("autoCompactThreshold")
-                             if body.get("isAutoCompactEnabled") else None,
-                             "categories": [
-                                 {k: c.get(k) for k in ("name", "tokens", "color", "kind")}
-                                 for c in (body.get("categories") or [])
-                                 if isinstance(c, dict)],
-                         }})
+            publish(self.context_patch(body))
             size = body.get("maxTokens")
             if statusline and "window" not in self._sl and isinstance(size, int) and size > 0:
                 self._sl["window"] = size
@@ -7635,6 +7645,12 @@ class Handler(BaseHTTPRequestHandler):
             # availability (none on Haiku 4.5): the effort stops follow it.
             if subtype == "set_model":
                 threading.Thread(target=session.publish_effort, daemon=True).start()
+            # The usage panel asked: the ring behind it learns the answer too,
+            # or it keeps last turn's figure under a panel that says another.
+            if subtype == "get_context_usage":
+                patch = session.context_patch(response.get("response") or {})
+                if patch:
+                    session.hub.publish({"type": "wrapper", "subtype": "usage", **patch})
         elif parsed.path == "/api/effort":
             # One level string, never a settings blob: apply_flag_settings takes
             # arbitrary settings and must not be reachable from the page.

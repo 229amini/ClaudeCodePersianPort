@@ -272,7 +272,7 @@ export function makeControls(root, cell) {
   function effortTrack() {
     const levels = effortLevels();
     return levels.length ? { title: FA.barEffort, levels, current: effort, label: effortLabel,
-                             confirm: effortSwitchAsk,
+                             confirm: effortSwitchAsk, note: effortNote(),
                              onPick: (level) => pickEffort({ key: level }) } : null;
   }
 
@@ -288,6 +288,14 @@ export function makeControls(root, cell) {
       text: size ? FA.effortSwitchAsk.replace("{n}", fmtTokens(size)) : FA.effortSwitchAskPlain,
       ok: FA.modelSwitchOk, cancel: FA.modelSwitchCancel,
     };
+  }
+
+  /* What a level change does to the cache, said under the track once there is a
+     conversation to lose. Silence read as a missing warning (the user,
+     2026-12-25). Nothing before the CLI has said which it is. */
+  function effortNote() {
+    if (!started() || perTurnEffort === null) return "";
+    return perTurnEffort ? FA.effortKeepsCache : FA.effortDropsCache;
   }
 
   /* The model menu after the extension's (2026-10-09 reference): the CLI's
@@ -626,9 +634,15 @@ export function makeControls(root, cell) {
   }
 
   function openEffortPicker() {
-    return openPicker("effort", FA.effortTitle, effortLevels().map((level) => ({
+    const note = effortNote();
+    return openPicker("effort", FA.effortTitle + (note ? " — " + note : ""), effortLevels().map((level) => ({
       key: level, title: effortLabel(level), selected: level === effort,
-    })), pickEffort);
+    })), (item) => {
+      const q = item && effortSwitchAsk(item.key);
+      if (!q) { pickEffort(item); return; }
+      openPicker("effort-confirm", q.text, [{ key: "yes", title: q.ok }, { key: "no", title: q.cancel }],
+                 (answer) => { if (answer?.key === "yes") pickEffort(item); });
+    });
   }
 
   function openStylePicker() {
