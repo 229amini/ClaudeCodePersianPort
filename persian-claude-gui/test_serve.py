@@ -50,7 +50,7 @@ def free_port():
 
 
 def request(port, method, path, body=None, host=None, headers=None):
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)  # /api/projects reads every transcript, uncached
     headers = {"Content-Type": "application/json", **(headers or {})}
     if host:
         headers["Host"] = host

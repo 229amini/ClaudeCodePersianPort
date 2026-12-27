@@ -576,6 +576,71 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a notification still completes a launch-registered command",
           status.get("bgbbbb222") == "completed")
 
+print("build_agent_registry: a resumed or waiting agent is running, not finished")
+
+
+def _resume(tool_use_id, agent_id, ts):
+    result = {"success": True, "message": f"Resuming agent {agent_id[:7]}", "resumedAgentId": agent_id}
+    return _shell_ack(tool_use_id, json.dumps(result, separators=(",", ":")), result, ts)
+
+
+def _event_note(task_id, event, ts):
+    return _line({"type": "queue-operation", "operation": "enqueue", "timestamp": ts, "content":
+                  f'<task-notification>\n<task-id>{task_id}</task-id>\n<summary>Monitor event: "w"</summary>'
+                  f"\n<event>{event}</event>\n</task-notification>"})
+
+
+RE_ID = "cccccccccccccccc"
+DONE, WAIT = 'Agent "Fix" finished', 'Agent "Fix" is waiting on its own background work'
+first_run = [
+    _launch("toolu_R0", "Fix", ts="2026-12-27T10:00:00.000Z"),
+    _ack_with_result("toolu_R0", RE_ID, "Fix", ts="2026-12-27T10:00:01.000Z"),
+    _notification(RE_ID, "toolu_R0", DONE, "2026-12-27T10:05:00.000Z", as_queue_op=True),
+]
+resume = _resume("toolu_R1", RE_ID, "2026-12-27T10:06:00.000Z")
+late_copy = _notification(RE_ID, "toolu_R0", DONE, "2026-12-27T10:06:30.000Z", as_queue_op=False)
+waiting = _notification(RE_ID, "toolu_R1", WAIT, "2026-12-27T10:08:00.000Z", as_queue_op=True)
+waiting_copy = _notification(RE_ID, "toolu_R1", WAIT, "2026-12-27T10:08:01.000Z", as_queue_op=False)
+final = _notification(RE_ID, "toolu_R1", DONE, "2026-12-27T10:09:00.000Z", as_queue_op=True)
+
+with tempfile.TemporaryDirectory() as tmp:
+    def _state(name, rows, meta=None):
+        path = Path(tmp) / f"{name}.jsonl"
+        path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+        entry = server.build_agent_registry(path)[RE_ID]
+        if meta is not None:
+            (Path(tmp) / f"agent-{RE_ID}.meta.json").write_text(json.dumps(meta), encoding="utf-8")
+            server._enrich_agent_meta(Path(tmp), entry)
+        return server._agent_status(entry, True, None), entry
+
+    check("finished before the resume", _state("r0", first_run)[0] == "completed")
+    status, entry = _state("r1", first_run + [resume], {"finished": True})
+    check("SendMessage puts it back to running, clock restarted, a stale `finished` flag ignored",
+          status == "running" and entry["finishedAt"] is None
+          and entry["startedAt"] == server.iso_epoch("2026-12-27T10:06:00.000Z"))
+    check("the first run's late delivery does not finish the second",
+          _state("r2", first_run + [resume, late_copy])[0] == "running")
+    check("waiting on its own background work is still running",
+          _state("r3", first_run + [resume, waiting, waiting_copy], {"finished": True})[0] == "running")
+    check("the real ending finishes it, and a late waiting copy does not reopen it",
+          _state("r4", first_run + [resume, waiting, final, waiting_copy])[0] == "completed")
+    check("records a compaction copies back in do not revive it",
+          _state("r5", first_run + [resume, final, first_run[0], first_run[1], resume])[0] == "completed")
+    check("a user's stop after the resume still counts",
+          _state("r6", first_run + [resume], {"stoppedByUser": True})[0] == "stopped")
+
+    mon = Path(tmp) / "mon.jsonl"
+    rows = [_shell_use("toolu_m", "Monitor", {"command": "tail", "description": "w"}),
+            _shell_ack("toolu_m", "Monitor started (task bmon11111, expires in 30m ...)"),
+            _event_note("bmon11111", "50%", "2026-12-27T10:01:00.000Z")]
+    mon.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    check("a Monitor's event does not end the Monitor",
+          server.build_agent_registry(mon)["bmon11111"]["completed"] is False)
+    with mon.open("a", encoding="utf-8") as handle:
+        handle.write(_event_note("bmon11111", "[Monitor expired after 30m with 1 event delivered.]",
+                                 "2026-12-27T10:31:00.000Z") + "\n")
+    check("its expiry does", server.build_agent_registry(mon)["bmon11111"]["completed"] is True)
+
 print("build_agent_registry: the route is the parsed shape, not substring order")
 # The three cheap markers ('"name":"Agent"', '"tool_result"',
 # "task-notification") may FILTER a line but must never DECIDE its route: a

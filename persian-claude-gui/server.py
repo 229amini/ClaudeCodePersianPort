@@ -62,7 +62,7 @@ COOKIE_NAME = "pcg_token"
 # shape so the gates' `EDITIONS[EDITION]` still reads, and "web" -- what an old
 # shortcut, a Linux unit or a PCG_UI=web run still asks for -- serves it too.
 EDITIONS = {
-    "terminal": ("static-terminal", "کلاد فارسی",  "1.18.0"),
+    "terminal": ("static-terminal", "کلاد فارسی",  "1.18.1"),
 }
 EDITION_ALIASES = {"web": "terminal"}
 
@@ -2459,6 +2459,8 @@ def read_session(cwd: Path, session_id: str, said: int = 0) -> list[dict]:
 AGENT_ID_RE = re.compile(r"^[0-9a-f]{6,40}$")
 TASK_NOTIFICATION_RE = re.compile(r"<task-notification>(.*?)</task-notification>", re.DOTALL)
 ASYNC_AGENT_ID_RE = re.compile(r"agentId:\s*([0-9a-f]{6,40})")
+# The summary of an agent that stopped with background work of its own running.
+AGENT_WAITING = "is waiting on its own background work"
 # A background command's launch ack, when the sibling toolUseResult is absent
 # (the live stream): "Command running in background with ID: b70grb4eh. ..."
 BG_COMMAND_ID_RE = re.compile(
@@ -2608,10 +2610,25 @@ def _scan_agent_ack(event: dict, registry: dict, pending: dict) -> None:
     if (isinstance(tur, dict) and tur.get("task_id")
             and str(tur.get("message") or "").startswith("Successfully stopped task")):
         entry = registry.get(tur["task_id"])
-        if entry is not None and not entry.get("completed"):
+        stamp = iso_epoch(event.get("timestamp"))
+        # Compaction copies old records back in: a stop from before the last
+        # resume is not about this run.
+        stale = (entry is not None and entry.get("reopenedAt") and stamp
+                 and stamp < entry["reopenedAt"])
+        if entry is not None and not entry.get("completed") and not stale:
             entry["completed"] = True
             entry["stopped"] = True
-            entry["finishedAt"] = iso_epoch(event.get("timestamp"))
+            entry["finishedAt"] = stamp
+    # SendMessage to a finished agent starts it again under the same id, with
+    # no new Agent launch: this result is the only record of it.
+    if isinstance(tur, dict) and isinstance(tur.get("resumedAgentId"), str):
+        entry = registry.get(tur["resumedAgentId"])
+        run = next((part.get("tool_use_id") for part in (_msg_content(event) or [])
+                    if isinstance(part, dict) and part.get("type") == "tool_result"), None)
+        if entry is not None and run and run not in entry.setdefault("runs", []):
+            entry["runs"].append(run)
+            entry["startedAt"] = iso_epoch(event.get("timestamp")) or entry.get("startedAt")
+            _reopen(entry, entry["startedAt"])
     for part in (_msg_content(event) or []):
         if not (isinstance(part, dict) and part.get("type") == "tool_result"):
             continue
@@ -2652,6 +2669,9 @@ def _scan_agent_ack(event: dict, registry: dict, pending: dict) -> None:
         if not agent_id:
             continue
         entry = registry.setdefault(agent_id, {"completed": False, "finishedAt": None, "summary": None})
+        if tool_use_id in entry.setdefault("runs", []):
+            continue   # compaction copied this ack back in
+        entry["runs"].append(tool_use_id)
         entry["id"] = agent_id
         entry["kind"] = "agent"
         entry["description"] = description or launch.get("description")
@@ -2678,6 +2698,13 @@ def bg_output_facts(path: str | None) -> dict:
     return {"outputBytes": st.st_size, "outputAt": int(st.st_mtime * 1000)}
 
 
+def _reopen(entry: dict, stamp: float | None) -> None:
+    """Back to "still at work": resumed, or stopped only to wait on its own
+    background work. `reopenedAt` tells _enrich_agent_meta() which of the
+    meta file's flags are about an earlier stop."""
+    entry.update(completed=False, stopped=False, finishedAt=None, reopenedAt=stamp)
+
+
 def _scan_notification(event: dict, registry: dict) -> None:
     """A `<task-notification>` block, as either a `queue-operation` record
     or the `user` message the CLI auto-submits from it — both carry the same tags, and the same task-id can appear
@@ -2686,6 +2713,11 @@ def _scan_notification(event: dict, registry: dict) -> None:
     A task-id with no matching registry entry is a background COMMAND
     (`Bash` with `run_in_background`): it has no Agent launch/ack to join
     to and no subagents files, so its notification IS the whole record.
+
+    Two notifications are NOT an ending (wiki/background-agents.md): an agent
+    "waiting on its own background work" (status `completed` all the same),
+    and a Monitor's event, which has no <status> until the "[Monitor expired"
+    one.
     """
     content = event.get("content") if event.get("type") == "queue-operation" \
         else _msg_content(event)
@@ -2706,6 +2738,20 @@ def _scan_notification(event: dict, registry: dict) -> None:
             "agentType": None, "model": None, "startedAt": timestamp,
         }
         registry[task_id] = entry
+    else:
+        # The `user` record is the DELIVERY of a queue-operation already seen,
+        # and can land after the agent was resumed (or be copied back in by a
+        # compaction): an earlier run's ending says nothing about this one.
+        delivery = event.get("type") == "user"
+        if delivery and _tag(body, "tool-use-id") in entry.get("runs", [])[:-1]:
+            return
+        if _tag(body, "status") is None and "[Monitor expired" not in body:
+            return
+        if AGENT_WAITING in (_tag(body, "summary") or ""):
+            if not delivery:
+                _reopen(entry, timestamp)
+                entry["summary"] = _tag(body, "summary")
+            return
     entry["finishedAt"] = timestamp
     entry["summary"] = _tag(body, "summary")
     entry["completed"] = True
@@ -2823,7 +2869,9 @@ def _enrich_agent_meta(folder: Path | None, entry: dict) -> None:
     if folder is None or entry.get("kind") != "agent" or not AGENT_ID_RE.match(agent_id):
         return
     try:
-        meta = json.loads((folder / f"agent-{agent_id}.meta.json").read_text(encoding="utf-8"))
+        meta_file = folder / f"agent-{agent_id}.meta.json"
+        meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        meta_at = meta_file.stat().st_mtime
     except (OSError, json.JSONDecodeError):
         return
     if meta.get("agentType"):
@@ -2833,10 +2881,15 @@ def _enrich_agent_meta(folder: Path | None, entry: dict) -> None:
     # A stop from the CLI's own UI (Esc / kill) writes no task-notification and
     # no TaskStop result — only this flag — so without it the agent of a still
     # open session reported "running" forever.
-    if meta.get("stoppedByUser") and not entry.get("completed"):
+    # A reopened agent's flags may be left from its previous stop: `finished`
+    # is already true while it waits on its own background work, and its real
+    # ending always writes a notification.
+    reopened = entry.get("reopenedAt")
+    if (meta.get("stoppedByUser") and not entry.get("completed")
+            and (not reopened or meta_at > reopened + 5)):
         entry["completed"] = True
         entry["stopped"] = True
-    elif meta.get("finished"):
+    elif meta.get("finished") and not reopened:
         entry["completed"] = True
 
 

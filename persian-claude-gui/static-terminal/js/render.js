@@ -163,7 +163,7 @@ const TASK_NOTE = /^\s*<task-notification>/;
 // no isSynthetic. Replay already drops these (server.py CLI_ENVELOPE_RE).
 const CLI_SELF = /^\s*<(local-command-[a-z]+|command-(name|message|args)|system-reminder)>/;
 const ASYNC_LAUNCH = /^\s*Async agent launched/;
-const BG_TASK_CHANGE = /^\s*(Command running in background with ID:|Command did not complete within .* moved to the background|Monitor started \(task|\{"message":"Successfully stopped task)/;
+const BG_TASK_CHANGE = /^\s*(Command running in background with ID:|Command did not complete within .* moved to the background|Monitor started \(task|\{"message":"Successfully stopped task|\{"success":true,"message":"Resuming agent)/;
 
 /* Plain text out of a tool_result's own `content` — either a bare string or
    the usual [{"type": "text", ...}] block array. Measured: 36 of 38 real

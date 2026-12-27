@@ -25,7 +25,7 @@ body:
     id: version
     attributes:
       label: شمارهٔ نسخه
-      description: شمارهٔ نسخهٔ برنامه، مثلاً 1.18.0.
+      description: شمارهٔ نسخهٔ برنامه، مثلاً 1.18.1.
   - type: input
     id: windows
     attributes:

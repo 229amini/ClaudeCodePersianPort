@@ -497,6 +497,8 @@ async function loadAgents() {
     if (state.status.sessionId !== forSession) return;   // session changed under us
     registry = Array.isArray(data.agents) ? data.agents : [];
     registryFor = forSession;
+    // Resumed after its finished card was wiped: its next ending is news again.
+    for (const agent of registry) if (agent.status === "running") cleared.delete(agent.id);
     paint();
   } catch (err) {
     // best-effort chrome; the next poll retries. `registry` is left exactly

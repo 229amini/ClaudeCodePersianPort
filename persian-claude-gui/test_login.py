@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -77,14 +78,17 @@ def main() -> int:
 
         code, r = call(base, token, "/api/auth/login", {})
         url = r.get("url", "")
-        check(code == 200 and "/oauth/authorize?" in url
-              and "platform.claude.com%2Foauth%2Fcode%2Fcallback" in url,
+        # The CLI's own line, whole: up to 2.1.35x the full query with its
+        # redirect, from 2.1.358 a short `authorize?z-<id>` form.
+        check(code == 200 and ("platform.claude.com%2Foauth%2Fcode%2Fcallback" in url
+              or re.fullmatch(r"https://claude\.ai/oauth/authorize\?z-[\w-]{20,}", url) is not None),
               "login hands back the OAuth link whose callback shows a code", str(r)[:200])
         code, r = call(base, token, "/api/auth/flow", {})
         check(r.get("state") == "waiting", "the flow reports a login waiting", str(r))
 
         code, r = call(base, token, "/api/auth/code", {"code": "bogus-code#bogus-state"})
-        check(r.get("ok") is False and "Login failed" in r.get("error", ""),
+        check(r.get("ok") is False and ("Login failed" in r.get("error", "")
+                                        or "code wasn't accepted" in r.get("error", "")),
               "a bogus code reaches the CLI and comes back refused", str(r))
         check("status" not in r, "a refused code respawns nothing", str(r))
         code, r = call(base, token, "/api/auth/flow", {})
