@@ -60,7 +60,8 @@ SCENES = ("home", "conversation", "panes3", "panes4", "permission", "question", 
           "search", "bar-style", "bar-switch", "audit", "ctx", "idle", "beforeafter", "accounts", "wall",
           "servers", "servers-add", "search-text", "activity",
           "sidepanel", "settings", "shortcuts", "quickopen", "sessmenu", "acctmenu",
-          "outputs", "outputs-md", "heartbeat", "fold-open", "fold-end", "perm-note")
+          "outputs", "outputs-md", "heartbeat", "fold-open", "fold-end", "perm-note",
+          "suggest", "goal", "review", "compare", "broadcast", "update")
 
 FALLBACK_STYLE_LABELS = [
     {"id": "frugal-concise", "title": "کار روزمره",
@@ -673,6 +674,60 @@ async function run() {
       document.querySelector(".out-row")?.click();
       await sleep(250);
     }
+    return;
+  }
+  if (["suggest", "goal", "review", "compare", "broadcast", "update"].includes(SCENE)) {
+    // 1.19.0: the guess, the goal card, the edit review, the picture slider,
+    // recording mode and the update card, each over the same conversation.
+    useTabs([TABS[0]], "t1");
+    const real = window.fetch;
+    const reply = (body) => Promise.resolve(new Response(JSON.stringify(body),
+      {headers: {"Content-Type": "application/json"}}));
+    window.fetch = (url, opts) => {
+      const u = String(url);
+      if (u.startsWith("/api/goal")) return reply({goal: SCENE !== "goal" ? null : {state: "active", checks: 3,
+        condition: "همهٔ تست‌های پوشهٔ tests سبز شوند و فایل README.md به‌روز باشد",
+        reason: "دو تست در test_layout.py هنوز قرمز است و بخش نصب در README.md تغییری نکرده است."}});
+      if (u.startsWith("/api/update")) return reply({supported: true, current: "1.19.0", phase: "idle", error: "",
+        progress: 0, checkedAt: 1, available: "1.20.0", setup: false, page: "https://github.com/",
+        notes: ["گفتگوی صوتی فارسی", "جستجوی سریع‌تر در گفتگوهای قدیمی"]});
+      if (u.startsWith("/api/changes?")) return reply({state: "ok", root: "D:/projects/site", files: [
+        {path: "assets/logo.png", status: "M", add: 0, del: 0},
+        {path: "static/style.css", status: "M", add: 12, del: 4}]});
+      return real(url, opts);
+    };
+    APP.applyTabs({tabs: [TABS[0]], active: "t1"});
+    await sleep(60);
+    status("t1", TABS[0].cwd);
+    turn("t1", 1);
+    ev("t1", {type: "result", subtype: "success", is_error: false, duration_ms: 42000});
+    ev("t1", {type: "command_lifecycle", command_uuid: "u-t11", state: "completed"});
+    await sleep(120);
+    const cell = document.querySelector("#grid .cell");
+    if (SCENE === "suggest") ev("t1", {type: "prompt_suggestion", suggestion: "حالا برای همین تغییر یک تست هم بنویس."});
+    if (SCENE === "review") cell.querySelector(".change-review")?.click();
+    if (SCENE === "update") {
+      document.body.removeAttribute("data-render-only");
+      (await import("./js/update.js")).initUpdate();
+    }
+    if (SCENE === "broadcast") {
+      ev("t1", {type: "assistant", uuid: "a-bc", message: {content: [{type: "text", text:
+        "به `ali.rezaei@example.com` فرستادم. سرور `185.12.40.9` است و کلید `sk-ant-api03-Qm3xT9vLr2` در فایل `C:\\Users\\Lion\\app\\.env` نوشته شده."}]}});
+      (await import("./js/settings.js")).setSetting("privacy.broadcast", true);
+    }
+    if (SCENE === "compare") {
+      const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+      Object.defineProperty(HTMLImageElement.prototype, "src", {configurable: true, get: src.get, set(v) {
+        const [bg, fg, r] = v.includes("which=before") ? ["#20445c", "#e8b04b", 60] : ["#5c2031", "#f3f1ea", 90];
+        src.set.call(this, !v.includes("image-version") ? v : "data:image/svg+xml," + encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320"><rect width="640" height="320" fill="${bg}"/><circle cx="320" cy="160" r="${r}" fill="${fg}"/></svg>`));
+      }});
+      APP.cells[0].changes.open();
+      await sleep(120);
+      document.querySelector(".ch-group:not([open])")?.setAttribute("open", "");
+      document.querySelector(".ch-file").open = true;
+    }
+    await sleep(250);
     return;
   }
   if (SCENE === "heartbeat") {

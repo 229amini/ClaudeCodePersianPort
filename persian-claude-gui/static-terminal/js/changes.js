@@ -74,6 +74,82 @@ export function makeChanges(cell, { touched }) {
   return { open, close, isOpen, refresh: view.load };
 }
 
+/* A changed picture, before and after, under one slider. «قبل» is the last
+   commit's and sits at the right, where an RTL reader starts; the handle's
+   place is how much of it shows. A new file has no before and a deleted one no
+   after: the one picture there is, is drawn alone. */
+const PICTURE = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;
+
+export function imageCompare(tab, file) {
+  const url = (which) => "/api/image-version?tab=" + encodeURIComponent(tab)
+    + "&which=" + which + "&file=" + encodeURIComponent(file.path) + "&v=" + Date.now();
+  const picture = (which, alt) => {
+    const img = document.createElement("img");
+    img.className = "cmp-img is-" + which;
+    img.alt = alt;
+    img.src = url(which);
+    return img;
+  };
+  const box = document.createElement("figure");
+  box.className = "cmp";
+  const alone = (which, text) => {
+    const img = picture(which, text);
+    img.addEventListener("error", () => box.replaceChildren(label(FA.cmpFailed, "ch-state")));
+    box.replaceChildren(img, label(text, "cmp-alone"));
+  };
+  if (file.status === "?" || file.status === "A") {
+    alone("after", FA.cmpNew);
+    return box;
+  }
+  if (file.status === "D") {
+    alone("before", FA.cmpDeleted);
+    return box;
+  }
+  const frame = document.createElement("div");
+  frame.className = "cmp-frame";
+  const after = picture("after", FA.cmpAfter);
+  const before = picture("before", FA.cmpBefore);
+  // One of the two is not there (a rename, too large): the other alone.
+  before.addEventListener("error", () => alone("after", FA.cmpAfter));
+  after.addEventListener("error", () => alone("before", FA.cmpBefore));
+  const line = document.createElement("span");
+  line.className = "cmp-line";
+  frame.append(after, before, line);
+  const range = document.createElement("input");
+  range.type = "range";
+  range.className = "cmp-range";
+  range.min = "0";
+  range.max = "100";
+  range.value = "50";
+  range.setAttribute("aria-label", FA.cmpSlider);
+  const paint = () => {
+    frame.style.setProperty("--at", range.value + "%");
+    range.setAttribute("aria-valuetext", FA.cmpValue.replace("{n}",
+      Number(range.value).toLocaleString("fa-IR")));
+  };
+  range.addEventListener("input", paint);
+  // The picture itself is a handle too.
+  const drag = (e) => {
+    const r = frame.getBoundingClientRect();
+    range.value = String(Math.round((r.right - e.clientX) / r.width * 100));
+    paint();
+  };
+  frame.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    frame.setPointerCapture(e.pointerId);
+    drag(e);
+  });
+  frame.addEventListener("pointermove", (e) => {
+    if (frame.hasPointerCapture(e.pointerId)) drag(e);
+  });
+  paint();
+  const row = document.createElement("div");
+  row.className = "cmp-row";
+  row.append(label(FA.cmpBefore, "cmp-name"), range, label(FA.cmpAfter, "cmp-name"));
+  box.append(frame, row);
+  return box;
+}
+
 /* The listing itself, without the pane's header: the pane's panel above and
    the side panel's «تغییرات» tab (js/sidepanel.js) both draw this. `tab()` and
    `touched()` are asked at load time - the side panel follows whichever pane
@@ -138,13 +214,18 @@ export function changesView({ tab, touched, onTitle = () => {} }) {
     const stat = label("", "diff-stat");
     stat.setAttribute("dir", "ltr");
     stat.append(label(`+${file.add}`, "d-add"), label(`−${file.del}`, "d-del"));
-    sum.append(chip, pathEl(file.path), stat);
+    sum.append(chip, pathEl(file.path));
+    if (!PICTURE.test(file.path)) sum.append(stat);      // «+0 −0» says nothing of a picture
     box.append(sum);
     const asked = tab();
     let loaded = false;
     box.addEventListener("toggle", async () => {
       if (!box.open || loaded) return;
       loaded = true;
+      if (PICTURE.test(file.path)) {
+        box.append(imageCompare(asked, file));
+        return;
+      }
       const wait = label(FA.chLoading, "ch-state");
       box.append(wait);
       let data;

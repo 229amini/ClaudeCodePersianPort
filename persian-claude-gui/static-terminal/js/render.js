@@ -845,6 +845,11 @@ function foldTurn(box) {
    calls by the tool card's own renderer. This is also the turn's END for the
    always-on action row, which is why that mark comes before the early return. */
 function flushEdits() {
+  // The diff alone: the panel's head already names the file.
+  const editNode = (e) => {
+    const d = diffOf(e.name, e.input);
+    return d ? renderDiff(d) : renderToolDetail(e.name, e.input);
+  };
   markTurnEnd(log);
   foldTurn(log);
   if (!state.turnEdits?.size) return;
@@ -852,12 +857,11 @@ function flushEdits() {
     path, added: v.added, removed: v.removed,
     open: () => openDiff(v.card.closest(".log") ?? log, {
       path, added: v.added, removed: v.removed,
-      // The diff alone: the panel's head already names the file.
-      nodes: () => v.edits.map((e) => {
-        const d = diffOf(e.name, e.input);
-        return d ? renderDiff(d) : renderToolDetail(e.name, e.input);
-      }),
+      nodes: () => v.edits.map(editNode),
     }),
+    // «مرور»: every edit on its own, in the order it was made.
+    steps: v.edits.map((e) => () => editNode(e)),
+    log: () => v.card.closest(".log") ?? log,
   }));
   state.turnEdits = new Map();
   // «برگرداندن»: this turn's message, as the CLI knows it, and this tab.
@@ -1034,6 +1038,8 @@ const APPLY = {
   context:     (cell, pct) => cell.composer.noteContext(pct),
   contextFull: (cell) => cell.composer.contextFull(),
   busy:        (cell, running) => cell.composer.setBusy(running),
+  // After `busy`: a turn that starts takes the last suggestion with it.
+  suggestion:  (cell, text) => cell.composer.setSuggestion(text),
 };
 
 /* The chrome-shaped facts a background tab collected. Applied by app.js after
@@ -2544,7 +2550,7 @@ export function initTranscript(getFocused) {
 
 const HANDLED = new Set([
   "system", "assistant", "user", "result", "stream_event",
-  "rate_limit_event", "wrapper", "raw",
+  "rate_limit_event", "wrapper", "raw", "prompt_suggestion",
 ]);
 
 /* The four command_lifecycle states that CLOSE a message. `cancelled` is also
@@ -3128,6 +3134,7 @@ export function renderEvent(ev) {
         // Derive busy from the stream, not from our own submit handler: a turn
         // can also start from another window on the same server.
         toChrome("busy", true);
+        toChrome("suggestion", "");
         // A send while a turn runs is QUEUED by the CLI, which keeps its one
         // spinner running over the whole queue — so the pulse it started keeps
         // its verb, its clock and its token count instead of restarting. The
@@ -3394,6 +3401,12 @@ export function renderEvent(ev) {
         clearPulse();
         toChrome("busy", false);
       }
+      return;
+
+    // The CLI's guess at the next message, after the turn it follows
+    // (server.py _fetch_init_info asks for it). The prompt's, never a row.
+    case "prompt_suggestion":
+      toChrome("suggestion", String(ev.suggestion ?? ""));
       return;
 
     case "raw":

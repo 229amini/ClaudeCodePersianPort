@@ -74,6 +74,9 @@ import { makeActivity } from "./activity.js";
 import { makeSidePanel } from "./sidepanel.js";
 import { loadSettings, getSetting } from "./settings.js";
 import { initHeartbeatNotice } from "./heartbeat.js";
+import { initUpdate } from "./update.js";
+import { initBroadcast } from "./broadcast.js";
+import { makeGoal } from "./goal.js";
 import { initViewMode } from "./viewmode.js";
 import { initLook } from "./look.js";
 import { initSettingsPage, openSettings, settingsOpen, closeSettings } from "./settingspage.js";
@@ -98,6 +101,7 @@ let sidepanel = null;      // the side panel (initActivity), same reason
    data route meanwhile anyway. The tab strip comes up first: the other tabs
    keep working while this one is locked. */
 initHosts();
+initBroadcast();         // before anything private can be drawn
 // Awaited only when the server said "locked" as it served this page: an
 // unlocked page boots in one go, as it always has (other module scripts on
 // the page -- the gates' probes -- see a built page). If it locks in between,
@@ -194,7 +198,7 @@ function makeCell(root) {
     // describing the one it left.
     blankScope: null,
     // composer.setBusy calls this; app.js decides what `body.busy` should say.
-    onBusy: mirrorBusy,
+    onBusy: () => { mirrorBusy(); cell.goal?.turn(); },
   };
   // The same order the single-file version ran its init in: the dialog binds
   // before the composer's capture-phase key handler, and the controls last.
@@ -206,6 +210,7 @@ function makeCell(root) {
   cell.changes = makeChanges(cell, {
     touched: () => [...((cell === focusedCell() ? state : scopeOf(cell))?.touched ?? [])],
   });
+  cell.goal = makeGoal(cell);
   cell.blankScope = newRenderScope(false, cell, "");
   initCellChrome(cell);
   initPaneHeader(cell);
@@ -1119,6 +1124,7 @@ function placeIn(cell, tab) {
   unread.delete(tab);
   // A conversation is on screen again: there is somewhere for a message to go.
   cell.composer.setBlank(false);
+  cell.goal?.show();
   paintTabs();
   /* A conversation whose rows this window has never seen. The hub replays only
      what it published, and a resumed session's transcript was fetched by the
@@ -1528,6 +1534,7 @@ initZoom();
 initFocus();   // pcg-ahh.5: Focus view, the window's own preference   // §D13: does nothing unless ZOOM_MODE (prefs.js) says "css"
 initLogin();   // nobody signed in: the sign-in sheet before the first message
 initSideFoot();   // «حساب‌ها» and «سرورها» in the sidebar foot
+initUpdate();     // «نسخهٔ تازه»: the app's own update (update.js)
 initLockEntry();  // «قفل» in the sidebar foot (lock.js); the tab strip came up before the gate
 initAccountRow(); // the foot's one row; the entries above sit in its menu (account.js)
 

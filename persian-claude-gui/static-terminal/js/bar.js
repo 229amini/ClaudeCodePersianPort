@@ -64,6 +64,7 @@ const ICONS = {
   auto: '<path d="M12 3 5 6v5c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/>',
   mention: '<circle cx="12" cy="12" r="3.5"/><path d="M15.5 12v1.5a2.5 2.5 0 0 0 5 0V12a8.5 8.5 0 1 0-3.4 6.8"/>',
+  goal: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/>',
   plug: '<path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/>',
   effort: '<path d="M4 15a8 8 0 0 1 16 0"/><path d="m12 15 3.5-4.5"/><circle cx="12" cy="15" r="1"/>',
   style: '<path d="M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 12h5"/>',
@@ -679,7 +680,7 @@ export function paintRing(button, pct) {
    opened (the host's `loadServers`). A switch writes through `onToggle`, which
    is PERSISTENT for this folder — the CLI writes disabledMcpServers, as its own
    /mcp does — and the note under the list says so. */
-export function openPlus(anchor, { onFiles, onMention, loadServers, onToggle, toCss }) {
+export function openPlus(anchor, { onFiles, onMention, onGoal, loadServers, onToggle, toCss }) {
   if (toggledShut(anchor)) return null;
   let relayout = () => {};
   const made = popover(anchor, "bar-menu bar-plus", FA.barPlus, (box) => {
@@ -698,6 +699,7 @@ export function openPlus(anchor, { onFiles, onMention, loadServers, onToggle, to
     };
     row("file", FA.barFiles, "Ctrl+U", onFiles);
     if (onMention) row("mention", FA.barMention, "@", onMention);
+    if (onGoal) row("goal", FA.barGoal, "/goal", onGoal);
     if (!loadServers) return;
     box.append(el("hr", "bar-rule"));
     const fold = el("button", "bar-row bar-fold");
@@ -934,7 +936,7 @@ export function paintCache(button, c) {
    other (a skill, a plugin's command) keeps its name and the CLI's description,
    in the last group. */
 const PALETTE_GROUP = {
-  chat: ["clear", "compact", "rewind", "branch", "btw", "rename", "resume", "export"],
+  chat: ["clear", "compact", "rewind", "branch", "btw", "goal", "rename", "resume", "export"],
   model: ["model", "effort", "output-style", "permissions", "fast", "context", "usage", "cost"],
   project: ["init", "memory", "add-dir", "agents", "hooks", "mcp", "review", "security-review",
             "status", "help", "login", "logout"],

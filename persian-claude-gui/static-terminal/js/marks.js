@@ -245,6 +245,14 @@ export function changeCard(files, undo = null) {
   const total = el("span", "change-stat");
   total.dir = "ltr";
   total.append(el("span", "d-add", "+" + added), el("span", "d-del", "−" + removed));
+  const steps = files.flatMap((f) => (f.steps ?? []).map((node) => ({ path: f.path, node })));
+  if (steps.length > 1) {
+    const go = el("button", "change-review", FA.reviewStart);
+    go.type = "button";
+    go.title = FA.reviewStartTitle;
+    go.addEventListener("click", () => openReview(files[0].log?.(), steps));
+    head.append(go);
+  }
   head.append(total);
   card.append(head);
   for (const f of files) {
@@ -412,6 +420,12 @@ function sidePanel(log) {
   const body = el("div", "diff-side-body");
   panel.append(head, body);
   panel.addEventListener("keydown", (e) => {
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && panel.dataset.kind === "review"
+        && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+      e.preventDefault();
+      p.onArrow?.(e.key);
+      return;
+    }
     if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();
@@ -460,6 +474,50 @@ export function openDiff(log, { path, added = 0, removed = 0, nodes }) {
     block.append(n);
     return block;
   }));
+  return showSide(log, p);
+}
+
+/* «مرور»: the turn's edits one at a time, in the same panel. steps:
+   [{path, node()}]. «بعدی» / «قبلی», or the arrow keys: this page reads right
+   to left, so ← is forward. The buttons never move and never go away (an end is
+   `disabled`), so a run of clicks lands on the same spot. */
+export function openReview(log, steps, start = 0) {
+  if (!log?.parentElement || !steps.length) return null;
+  const p = sidePanel(log);
+  let at = start;
+  const name = el("bdi", "diff-side-file path");
+  name.dir = "ltr";
+  const count = el("span", "review-count");
+  count.setAttribute("aria-live", "polite");
+  const step = (text, by) => {
+    const b = el("button", "change-undo-btn", text);
+    b.type = "button";
+    b.addEventListener("click", () => show(at + by));
+    return b;
+  };
+  const prev = step(FA.reviewPrev, -1);
+  const next = step(FA.reviewNext, 1);
+  const nav = el("div", "review-nav");
+  nav.append(prev, count, next);
+  function show(to) {
+    if (to < 0 || to >= steps.length) return;
+    at = to;
+    const { path, node } = steps[at];
+    name.textContent = path.split(/[\\/]/).pop() || path;
+    name.title = path;
+    count.textContent = FA.reviewCount.replace("{i}", faNum(at + 1)).replace("{n}", faNum(steps.length));
+    prev.disabled = at === 0;
+    next.disabled = at === steps.length - 1;
+    const block = el("div", "diff-side-edit");
+    block.append(node());
+    p.body.replaceChildren(block);
+    p.body.scrollTop = 0;
+  }
+  p.head.replaceChildren(name, nav, p.close);
+  p.panel.dataset.kind = "review";
+  p.panel.setAttribute("aria-label", FA.reviewStartTitle);
+  p.onArrow = (key) => show(at + (key === "ArrowLeft" ? 1 : -1));
+  show(at);
   return showSide(log, p);
 }
 

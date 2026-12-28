@@ -62,7 +62,7 @@ COOKIE_NAME = "pcg_token"
 # shape so the gates' `EDITIONS[EDITION]` still reads, and "web" -- what an old
 # shortcut, a Linux unit or a PCG_UI=web run still asks for -- serves it too.
 EDITIONS = {
-    "terminal": ("static-terminal", "کلاد فارسی",  "1.18.1"),
+    "terminal": ("static-terminal", "کلاد فارسی",  "1.19.0"),
 }
 EDITION_ALIASES = {"web": "terminal"}
 
@@ -2080,6 +2080,65 @@ def transcript_path(cwd: Path, session_id: str) -> Path | None:
     return transcript
 
 
+GOAL_SCAN = 16 * 1024 * 1024
+
+
+def read_goal(transcript: Path, limit: int = GOAL_SCAN) -> dict | None:
+    """The conversation's `/goal`, from the CLI's own record of it, or None.
+
+    The stream has no event for a goal that was reached; the transcript has a
+    `goal_status` attachment for every step (measured 2026-12-28, CLI 2.1.358):
+      set      {met: false, sentinel: true, condition}
+      checked  {met: false, condition, reason}       after every turn
+      reached  {met: true,  condition, reason, iterations}
+      cleared  {met: true,  sentinel: true, condition}
+    Read backwards and only LIMIT deep: a running goal writes one at the end of
+    every turn, so the newest is near the end or there is none that matters.
+    """
+    mark = b'"goal_status"'
+    newest: dict | None = None
+    checks = 0
+    try:
+        with transcript.open("rb") as fh:
+            end = fh.seek(0, os.SEEK_END)
+            floor = max(0, end - limit)
+            tail = b""
+            while end > floor:
+                start = max(floor, end - 512 * 1024)
+                fh.seek(start)
+                lines = (fh.read(end - start) + tail).split(b"\n")
+                end = start
+                # The first piece may be half a line: it waits for the rest.
+                tail = lines.pop(0) if start > 0 else b""
+                for line in reversed(lines):
+                    if mark not in line:
+                        continue
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    got = event.get("attachment") if isinstance(event, dict) else None
+                    if (event.get("type") != "attachment" or not isinstance(got, dict)
+                            or got.get("type") != "goal_status"):
+                        continue        # a tool result that merely quotes the word
+                    if newest is None:
+                        newest = got
+                        if got.get("met"):
+                            return _goal(got, int(got.get("iterations") or 0))
+                    if got.get("sentinel"):
+                        return _goal(newest, checks)
+                    checks += 1
+    except OSError:
+        return None
+    return _goal(newest, checks) if newest else None
+
+
+def _goal(got: dict, checks: int) -> dict:
+    state = ("cleared" if got.get("sentinel") else "met") if got.get("met") else "active"
+    return {"condition": str(got.get("condition") or "")[:8000], "state": state,
+            "reason": str(got.get("reason") or "")[:2000], "checks": checks}
+
+
 def _normalize_transcript_event(event: dict) -> dict | None:
     """One transcript line -> the `{type, message}` shape the renderer wants,
     or None to drop it. Shared by `read_session()` and the per-agent
@@ -3711,6 +3770,13 @@ OUTPUT_TEXT = frozenset({
 })
 
 
+# A picture or file the model made is served inert: an SVG's script, or a page
+# opened by hand, must not run on this origin.
+INERT_HEADERS = (("X-Content-Type-Options", "nosniff"),
+                 ("Content-Security-Policy", "sandbox; default-src 'none'; "
+                  "img-src 'self' data:; style-src 'unsafe-inline'"))
+
+
 def output_kind(path: Path) -> str:
     """How the panel previews it: image, pdf, text, or none."""
     suffix = path.suffix.lower()
@@ -3873,6 +3939,45 @@ def file_changes(cwd: Path, name: str) -> tuple[int, dict]:
     if len(diff.encode("utf-8")) > CHANGES_MAX_DIFF:
         return 200, {"state": "too-large", "lines": diff.count("\n")}
     return 200, {"state": "ok", "path": name, "status": entry["status"], "diff": diff}
+
+
+def image_version(cwd: Path, name: str, which: str) -> tuple[bytes, str] | None:
+    """A changed image as the last commit has it ("before") or as it is on
+    disk now ("after"), for the Changes panel's slider. NAME must be one the
+    listing returned, like file_changes."""
+    media = OUTPUT_IMAGE.get(Path(name).suffix.lower())
+    listing = list_changes(cwd) if media else {"state": "none"}
+    if listing["state"] != "ok":
+        return None
+    entry = next((f for f in listing["files"] if f["path"] == name), None)
+    if entry is None:
+        return None
+    root = Path(listing["root"])
+    if which == "after":
+        path = root / name
+        try:
+            if (root.resolve() not in path.resolve().parents
+                    or path.stat().st_size > MAX_OUTPUT_BYTES):
+                return None              # a link must not lead out of the listing
+            return path.read_bytes(), media
+        except OSError:
+            return None
+    git = shutil.which("git")
+    if not git:
+        return None
+    # Bytes, so not _git(): that one decodes. cat-file honours no filters,
+    # which is what a picture wants.
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        size = subprocess.run([git, "cat-file", "-s", f"HEAD:{name}"], cwd=str(root),
+                              capture_output=True, timeout=CHANGES_TIMEOUT, creationflags=flags)
+        if size.returncode != 0 or int(size.stdout) > MAX_OUTPUT_BYTES:
+            return None
+        done = subprocess.run([git, "cat-file", "blob", f"HEAD:{name}"], cwd=str(root),
+                              capture_output=True, timeout=CHANGES_TIMEOUT, creationflags=flags)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return (done.stdout, media) if done.returncode == 0 else None
 
 
 def bash_message(command: str, result: dict) -> str:
@@ -4382,6 +4487,13 @@ UI_SETTINGS = {
     # that announces it is shown once.
     "telemetry.heartbeat": (True, False),
     "telemetry.noticeSeen": (True, False),
+    # Look for a new release (updater.py); installing one is always a click.
+    "update.check": (True, False),
+    # The CLI's own guess at the next message (_fetch_init_info), read at spawn.
+    "composer.suggest": (True, False),
+    # Recording mode: emails, keys and the like are covered on screen
+    # (static-terminal/js/broadcast.js). Nothing here changes what is sent.
+    "privacy.broadcast": (True, False),
 }
 
 
@@ -6240,7 +6352,13 @@ class ClaudeSession:
         (descriptions + argument hints). See wiki/control-protocol.md.
         """
         try:
-            response = self.control("initialize", timeout=20.0)
+            # promptSuggestions: a `prompt_suggestion` event after a turn
+            # (wiki/cli-stream-json-findings.md). In this request and not as
+            # --prompt-suggestions, because an older CLI ignores a field it
+            # does not know and refuses to start on a flag it does not know.
+            response = self.control(
+                "initialize", timeout=20.0,
+                promptSuggestions=load_ui_settings().get("composer.suggest", True))
         except Exception as exc:
             self.hub.publish({"type": "wrapper", "subtype": "stderr",
                               "line": f"initialize failed: {exc}"})
@@ -6595,11 +6713,13 @@ def restore_tabs(wait: bool = False) -> int:
     The list's owner still alive is usually the window closed a moment ago:
     its server notices the dropped SSE at the next heartbeat and leaves
     IDLE_SHUTDOWN_SECONDS later. With WAIT, give it that long to exit and
-    write its last list. Still alive after that, it is a second window that
+    write its last list; two heartbeats, because the first write to a dropped
+    socket can still succeed (28 s measured against the old 30 s limit, and
+    past it now and then: the window then came back with nothing open). Still alive after that, it is a second window that
     really is open: it keeps the list and RESTORE goes off for this run."""
     global RESTORE
     saved = load_restore()
-    deadline = time.time() + SSE_HEARTBEAT_SECONDS + IDLE_SHUTDOWN_SECONDS + 5
+    deadline = time.time() + 2 * SSE_HEARTBEAT_SECONDS + IDLE_SHUTDOWN_SECONDS + 5
     while _pid_alive(saved.get("pid")):
         if not wait or time.time() > deadline:
             RESTORE = False
@@ -7416,11 +7536,28 @@ class Handler(BaseHTTPRequestHandler):
             # A written file is the model's, not ours: nothing in it may run
             # on this origin (an SVG's script, a page opened by hand). The PDF
             # viewer needs its own frame, so it alone is not sandboxed.
-            headers = [("X-Content-Type-Options", "nosniff")]
-            if kind != "pdf":
-                headers.append(("Content-Security-Policy", "sandbox; default-src 'none'; "
-                                "img-src 'self' data:; style-src 'unsafe-inline'"))
-            self._send(HTTPStatus.OK, path.read_bytes(), media, extra_headers=tuple(headers))
+            self._send(HTTPStatus.OK, path.read_bytes(), media,
+                       extra_headers=INERT_HEADERS[:1] if kind == "pdf" else INERT_HEADERS)
+        elif parsed.path == "/api/image-version":
+            # The Changes panel's before/after slider (image_version()).
+            session = self._target(tab)
+            if session is None:
+                return
+            found = image_version(session.history_cwd, params.get("file", [""])[0],
+                                  "before" if params.get("which", [""])[0] == "before" else "after")
+            if found is None:
+                self._send(HTTPStatus.NOT_FOUND, b"not found", "text/plain; charset=utf-8")
+                return
+            self._send(HTTPStatus.OK, found[0], found[1], extra_headers=INERT_HEADERS)
+        elif parsed.path == "/api/goal":
+            session = self._target(tab)
+            if session is None:
+                return
+            transcript = (transcript_path(session.history_cwd, session.session_id)
+                          if session.session_id else None)
+            self._send_json(HTTPStatus.OK, {"goal": read_goal(transcript) if transcript else None})
+        elif parsed.path == "/api/update":
+            self._send_json(HTTPStatus.OK, UPDATER.state() if UPDATER else {"supported": False})
         elif parsed.path == "/api/changes":
             # The Changes panel (§D12). Only the terminal edition asks.
             session = self._target(tab)
@@ -7516,6 +7653,19 @@ class Handler(BaseHTTPRequestHandler):
             job = CliUpdate.job
             self._send_json(HTTPStatus.OK, job.state() if job else
                             {"running": False, "rc": None, "lines": []})
+        elif parsed.path in ("/api/update/check", "/api/update/install", "/api/update/cancel"):
+            verb = parsed.path.rsplit("/", 1)[1]
+            if not UPDATER or not UPDATER.supported:
+                self._send_json(HTTPStatus.CONFLICT, {"error": "unsupported"})
+                return
+            if verb == "check":
+                UPDATER.check()
+            elif verb == "cancel":
+                UPDATER.cancel()
+            else:
+                httpd = self.server
+                UPDATER.install(working_tabs, lambda job: restart_into(job, httpd))
+            self._send_json(HTTPStatus.OK, UPDATER.state())
         elif parsed.path == "/api/message":
             session = self._target(tab)
             if session is None:
@@ -8343,6 +8493,9 @@ class Handler(BaseHTTPRequestHandler):
             body = body.replace(b"{{HOST}}", b"local" if has_desktop() else b"remote")
             # The page awaits its lock gate only when this says so (lock.js).
             body = body.replace(b"{{LOCKED}}", b"1" if APP_LOCK.is_locked() else b"0")
+            # Recording mode covers the very first frame (broadcast.js).
+            body = body.replace(b"{{BROADCAST}}",
+                                b"1" if load_ui_settings().get("privacy.broadcast") else b"0")
         extra: tuple[tuple[str, str], ...] = ()
         if set_cookie:
             # Host-only, session-scoped, not readable from JS. The server is
@@ -8461,6 +8614,46 @@ def launch_window(url: str) -> None:
     webbrowser.open(url)
 
 
+# --- the app's own updates (updater.py, wiki/updater.md) -------------------------
+# Made by serve() in every run; `active` only in a real window, like the
+# heartbeat, so no gate and no dev run ever asks GitHub. None where updater.py
+# is not installed: a Linux server gets its updates from the Windows window.
+UPDATER = None
+
+
+def working_tabs() -> int:
+    """Conversations an update would cut off: a turn in flight, or one waiting
+    out the usage wall to carry on by itself."""
+    with _SESSIONS_LOCK:
+        sessions = list(Handler.sessions.values())
+    return sum(1 for s in sessions if s.alive() and (s.busy or s.at_wall))
+
+
+def restart_into(job: dict, httpd: ThreadingHTTPServer) -> None:
+    """Hand the swap to updater.py's helper and leave the way a closed window
+    does: the open conversations are written down first, and the new server
+    (same port, same token) reopens them."""
+    import updater
+    argv, skip = [], False
+    for arg in sys.argv[1:]:
+        if skip:
+            skip = False
+        elif arg == "--port":
+            skip = True
+        elif arg != "--reattach" and not arg.startswith("--port="):
+            argv.append(arg)
+    updater.hand_over(job, httpd.server_address[1], Handler.token, argv)
+    if RESTORE:
+        save_restore(owner=False)
+    # The helper waits for this process: a CLI that will not end must not
+    # keep the person looking at a dead window.
+    timer = threading.Timer(20.0, os._exit, args=(0,))
+    timer.daemon = True
+    timer.start()
+    stop_all(Handler.sessions)
+    httpd.shutdown()
+
+
 def idle_watchdog(hub: Hub, sessions: dict[str, ClaudeSession],
                   httpd: ThreadingHTTPServer, grace: float) -> None:
     """Server lifetime is tied to the window: last client gone -> shut down.
@@ -8485,11 +8678,16 @@ def idle_watchdog(hub: Hub, sessions: dict[str, ClaudeSession],
 
 
 def serve(cwd: Path, open_window: bool, verbose: bool,
-          port: int = 0, keep_alive: bool = False) -> None:
-    global _restore_pending
+          port: int = 0, keep_alive: bool = False, reattach: bool = False) -> None:
+    global _restore_pending, UPDATER
     # --serve keeps one token across restarts (persistent_token); a window
     # launched from a shortcut gets a fresh one every time, as it always has.
     token = persistent_token() if keep_alive else secrets.token_urlsafe(32)
+    # Started by updater.py: the window is already open, on this port and this
+    # token. Popped, so no child process inherits it.
+    handed = os.environ.pop("PCG_REATTACH_TOKEN", "")
+    if reattach and len(handed) >= 32:
+        token = handed
     port = port or free_port()
     endpoint = f"http://127.0.0.1:{port}"
     hub = Hub()
@@ -8554,7 +8752,21 @@ def serve(cwd: Path, open_window: bool, verbose: bool,
                          args=(Handler.claude_bin, lambda: Handler.respawn_for_account(),
                                CLI_UPDATE_EVERY if keep_alive else None),
                          daemon=True).start()
-    if open_window:
+    if not keep_alive:
+        try:
+            import updater
+        except ImportError:
+            pass
+        else:
+            UPDATER = updater.Updater(APP_VERSION, HERE)
+            # A gate turns it on with its own stub address (updater.release_base).
+            UPDATER.active = open_window or bool(os.environ.get("PCG_UPDATE_URL"))
+            if open_window:
+                threading.Thread(
+                    target=UPDATER.loop,
+                    args=(lambda: load_ui_settings().get("update.check", True),),
+                    daemon=True).start()
+    if open_window and not reattach:
         launch_window(url)
 
     try:
@@ -8591,6 +8803,8 @@ def main() -> None:
     parser.add_argument("--restore", action="store_true",
                         help="reopen last run's conversations and keep the list even "
                              "with --no-window (gates; set PCG_STATE_DIR)")
+    parser.add_argument("--reattach", action="store_true",
+                        help="started by updater.py: the window is already open")
     args = parser.parse_args()
 
     REMOTE = args.serve
@@ -8615,7 +8829,7 @@ def main() -> None:
           open_window=not (args.no_window or args.serve),
           verbose=not args.quiet and sys.stderr is not None,
           port=args.port or (SERVE_PORT if args.serve else 0),
-          keep_alive=args.serve)
+          keep_alive=args.serve, reattach=args.reattach)
 
 
 if __name__ == "__main__":

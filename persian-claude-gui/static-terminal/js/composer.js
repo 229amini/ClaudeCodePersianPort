@@ -19,7 +19,7 @@ import { openPlus, openUsage, openPalette, paletteGroups } from "./bar.js";
 import { runWindowCommand } from "./commands.js";
 import { newChatHere } from "./chrome.js";
 import { cssPx } from "./prefs.js";
-import { getSetting } from "./settings.js";
+import { getSetting, onSetting } from "./settings.js";
 
 const FA = window.STRINGS;
 
@@ -171,6 +171,53 @@ export function makeComposer(root, cell) {
   let blankNow = false;
   const placeholderNow = () =>
     blankNow ? FA.composerBlank : busy ? FA.phBusy : FA.phIdle;
+
+  /* The CLI's guess at the next message (render.js prompt_suggestion), drawn
+     where the invitation to type is: Tab, or its button, puts it in the box to
+     edit or send; typing anything else, or a turn starting, drops it. It is a
+     placeholder and never the box's value, so an Enter by habit sends nothing. */
+  let suggestion = "";
+  let sugBtn = null;
+  function suggesting() {
+    return !!suggestion && !busy && !blankNow && !searchOn && !input?.value
+      && !attachments.length && getSetting("composer.suggest");
+  }
+  function paintPrompt() {
+    if (!input) return;
+    const on = suggesting();
+    if (!input.disabled || blankNow) input.placeholder = on ? suggestion : placeholderNow();
+    // The guess has a direction of its own; the invitation is the window's.
+    input.classList.toggle("is-suggested", on);
+    input.classList.toggle("is-ltr", on && !/[\u0590-\u08ff]/.test(suggestion));
+    if (!sugBtn && on) {
+      sugBtn = document.createElement("button");
+      sugBtn.type = "button";
+      sugBtn.className = "sug-take";
+      const key = document.createElement("kbd");
+      key.dir = "ltr";
+      key.textContent = "Tab";
+      sugBtn.append(key);
+      sugBtn.addEventListener("click", takeSuggestion);
+      input.after(sugBtn);
+    }
+    if (!sugBtn) return;
+    sugBtn.hidden = !on;
+    sugBtn.title = FA.suggestTake + "\n" + suggestion;
+    sugBtn.setAttribute("aria-label", FA.suggestTake + ": " + suggestion);
+  }
+  function setSuggestion(text) {
+    suggestion = busy ? "" : text.trim();
+    paintPrompt();
+  }
+  function takeSuggestion() {
+    if (!suggesting()) return false;
+    input.value = suggestion;
+    suggestion = "";
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
   const attachRow = $("attachments");
   const slashPopup = $("slash-popup");
 
@@ -201,6 +248,7 @@ export function makeComposer(root, cell) {
     if (running || busy) lastActivity = Date.now();
     const ended = busy && !running;
     busy = !!running;
+    if (busy) suggestion = "";
     paintAction();
     // «بعداً بفرست»: the first held message goes the moment the turn is over.
     if (ended && later.length) setTimeout(sendLater, 0);
@@ -209,7 +257,7 @@ export function makeComposer(root, cell) {
     // written — agents.js and the idle hint read it — but it now mirrors the
     // FOCUSED column only, and app.js is what decides which that is.
     cell.root.classList?.toggle("busy", busy);
-    if (input && !input.disabled) input.placeholder = placeholderNow();
+    if (input && !input.disabled) paintPrompt();
     cell.onBusy?.();
   }
 
@@ -224,6 +272,7 @@ export function makeComposer(root, cell) {
 
   function paintAction() {
     const empty = isEmpty();
+    if (input && !input.disabled) paintPrompt();
     if (stopBtn) stopBtn.hidden = !(busy && empty);
     if (sendBtn) {
       sendBtn.hidden = busy && empty;
@@ -410,7 +459,7 @@ export function makeComposer(root, cell) {
     if (!input) return;
     blankNow = !!blank;
     input.disabled = blankNow;
-    input.placeholder = placeholderNow();
+    paintPrompt();
     // An empty pane shows one line and one button instead of a prompt that
     // can send nowhere (§D5); style.css keys that on this class.
     cell.root.classList?.toggle("blank", blankNow);
@@ -552,7 +601,7 @@ export function makeComposer(root, cell) {
   }
 
   function snapshot() {
-    return { busy, slashCommands, dismissedAt, lastContext, lastActivity, notice: noticeState,
+    return { busy, suggestion, slashCommands, dismissedAt, lastContext, lastActivity, notice: noticeState,
              draft: draftNow() };
   }
 
@@ -590,6 +639,7 @@ export function makeComposer(root, cell) {
       } else notice.hidden = true;
     }
     setBusy(!!s.busy);
+    setSuggestion(s.suggestion ?? "");
     // After setBusy, which stamps «now» on a busy→idle edge — the restored
     // conversation's own clock wins, or a tab switch would reset its idle hour.
     lastActivity = s.lastActivity ?? null;
@@ -1458,6 +1508,11 @@ export function makeComposer(root, cell) {
       return;
     }
 
+    if (chord === "Tab" && !slashOpen() && takeSuggestion()) {
+      e.preventDefault();
+      return;
+    }
+
     // History, but only where the arrows are not already doing something: an
     // open menu owns them, and so does a multi-line message the caret is inside.
     if (slashOpen()) return;
@@ -1591,6 +1646,7 @@ export function makeComposer(root, cell) {
       // moment they exist: the CLI, the transcript and history.jsonl all get the
       // real text, exactly as the TUI sends it.
       const payload = { text: expandPastes(text), attachments: attachments.slice() };
+      if (/^\/goal\s/.test(payload.text)) cell.goal?.expect();
       // Everything the box held, for the catch below: a send that fails must
       // not cost the person what they typed (§D10).
       const snapshot = { raw: input.value, pastes: new Map(pastes),
@@ -1787,6 +1843,14 @@ export function makeComposer(root, cell) {
       if (!item.arg && !draft) composer.requestSubmit();
       else input.focus();
     };
+    // «هدف»: `/goal ` in the prompt, waiting for the condition. What was typed
+    // already is the condition.
+    const goal = () => {
+      input.value = "/goal " + input.value.replace(/^\/goal\s*/, "");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      slashPopup && (slashPopup.hidden = true);
+      input.focus();
+    };
     const mcpServers = async () => {
       const res = await api("/api/control", { subtype: "mcp_status", tab: cell.tab });
       return res?.response?.mcpServers ?? [];
@@ -1795,7 +1859,7 @@ export function makeComposer(root, cell) {
       plusBtn.title = FA.barPlus;
       plusBtn.setAttribute("aria-label", FA.barPlus);
       plusBtn.addEventListener("click", () => openPlus(plusBtn, {
-        toCss: cssPx, onFiles: pickFiles, onMention: mention, loadServers: mcpServers,
+        toCss: cssPx, onFiles: pickFiles, onMention: mention, onGoal: goal, loadServers: mcpServers,
         onToggle: async (name, enabled) => {
           await api("/api/control", { subtype: "mcp_toggle", tab: cell.tab,
                                       params: { serverName: name, enabled } });
@@ -1897,7 +1961,8 @@ export function makeComposer(root, cell) {
       const el = document.getElementById(id);
       if (el) el.textContent = FA[key];
     }
-    if (input) input.placeholder = placeholderNow();
+    onSetting("composer.suggest", paintPrompt);
+    paintPrompt();
     /* NOT input.focus(): with a grid every cell runs this, and the last one
        built would steal the keyboard from the one the user is in. app.js
        focuses the focused column — once, and again on every focus change. */
@@ -1911,7 +1976,7 @@ export function makeComposer(root, cell) {
   return {
     input,
     setBusy, snapshot, restore, setSlashCommands, noteContext, contextFull,
-    restoreDraft, setBlank, checkIdle,
+    restoreDraft, setBlank, checkIdle, setSuggestion,
     focus: () => input?.focus(),
     // Read by the two window-level chords app.js binds for every column.
     isBusy: () => busy,

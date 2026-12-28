@@ -64,11 +64,16 @@
   با حساب دیگر از همان‌جا ادامه پیدا می‌کند.
 - **سرور لینوکسی:** کلاد روی سرور کار می‌کند و پنجره روی کامپیوتر شماست. سرور را
   با نشانی و نام کاربری اضافه می‌کنید و هر سرور در یک زبانه بالای پنجره باز می‌شود.
+- **پیام بعدی و هدف:** کلاد پیام بعدی‌تان را حدس می‌زند و با <kbd>Tab</kbd> در کادر می‌نویسد.
+  با `/goal` هدف می‌دهید و کلاد تا رسیدن به آن ادامه می‌دهد؛ کارتی نشان می‌دهد چه مانده است.
+- **حالت ضبط:** ایمیل، کلید، رمز و آی‌پی را موقع ضبط صفحه می‌پوشاند.
+- **به‌روزرسانی از داخل پنجره:** نسخهٔ تازه که بیاید، برنامه خبر می‌دهد و با یک دکمه نصبش
+  می‌کند.
 - **نصب با دوبار کلیک.** اگر پایتون یا Claude Code نصب نباشد، نصب‌کننده نصبشان می‌کند و هر
   جا کاری از شما لازم باشد، به فارسی می‌گوید.
 - **روی کامپیوتر خودتان.** برنامه فقط به `127.0.0.1` گوش می‌دهد. جز ترافیک خود Claude Code،
-  روزی یک شمارهٔ تصادفی و شمارهٔ نسخه می‌فرستد تا تعداد کاربران معلوم شود. این را در
-  «تنظیمات» خاموش می‌کنید.
+  روزی یک شمارهٔ تصادفی و شمارهٔ نسخه می‌فرستد تا تعداد کاربران معلوم شود، و چند ساعت یک بار
+  از GitHub می‌پرسد نسخهٔ تازه‌ای آمده یا نه. هر دو را در «تنظیمات» خاموش می‌کنید.
 
 <div align="center">
 <img src="docs/screenshots/terminal-panes.png" alt="سه گفتگو کنار هم در یک پنجره" width="760">
@@ -83,7 +88,7 @@
 ## نصب در سه قدم
 
 ۱. **[آخرین نسخه را دانلود کنید](https://github.com/229amini/ClaudeCodePersianPort/releases/latest)**
-   (فایل `Source code (zip)`، یا دکمهٔ سبز **Code** بالای همین صفحه و بعد **Download ZIP**)
+   (فایل `persian-claude-gui.zip`، یا دکمهٔ سبز **Code** بالای همین صفحه و بعد **Download ZIP**)
    و از حالت فشرده خارج کنید.
 ۲. روی **`persian-claude-gui\setup.bat`** دوبار کلیک کنید.
 ۳. میان‌بر «کلاد فارسی» را از دسکتاپ باز کنید.
@@ -180,6 +185,14 @@ project keeps the CLI and replaces only the screen.
   rendered as markdown, a message queue you can cancel from or send now, `!` shell mode, `@`
   file mentions, input history with ↑ and <kbd>Ctrl</kbd>+<kbd>R</kbd>, `/export` and
   `/branch`.
+- **Next-message guesses and goals**: the CLI's own prompt suggestion sits in the empty prompt
+  (<kbd>Tab</kbd> takes it), and a card follows a running `/goal`: what is still missing, how
+  many checks, a stop button.
+- **Reviewing changes**: step through a turn's edits one at a time; a changed image gets a
+  before/after slider.
+- **Recording mode** covers emails, keys, passwords, IPs and the Windows user name on screen.
+- **Updates from the window** (from 1.19.0): the app asks GitHub for a new release every few
+  hours, installs it when you say so, and puts the old version back if the new one does not start.
 - **One double-click install**: `setup.bat` installs Python and Claude Code when they are
   missing, writes a desktop shortcut, and walks a user who has not logged in
   through `claude` login in Persian.
@@ -193,7 +206,7 @@ edition (`persian-claude-gui/static-terminal/`, tags `terminal-v0.*` until then)
 ### Install
 
 1. Download the [latest release](https://github.com/229amini/ClaudeCodePersianPort/releases/latest)
-   (`Source code (zip)`) and unzip it.
+   (`persian-claude-gui.zip`) and unzip it.
 2. Double-click `persian-claude-gui\setup.bat`.
 3. Open the «کلاد فارسی» desktop shortcut.
 

@@ -31,6 +31,9 @@ export const DEFAULTS = {
   "stop.background": true,
   "wall.autoContinue": true,
   "telemetry.heartbeat": true,
+  "update.check": true,
+  "composer.suggest": true,
+  "privacy.broadcast": false,
 };
 
 const values = {};

@@ -16,6 +16,7 @@
    ========================================================================= */
 "use strict";
 
+import { updateRow } from "./update.js";
 import { setSetting, onSetting } from "./settings.js";
 
 const FA = window.STRINGS;
@@ -336,6 +337,8 @@ export function initSettingsPage() {
   P("general").append(field(FA.setEnter, seg("keys.enterNewline", [
     [false, FA.enterSends], [true, FA.enterNewline],
   ]), FA.setEnterHint));
+  P("general").append(field(FA.setSuggest, toggle("composer.suggest", FA.suggestSwitch),
+                            FA.setSuggestHint));
 
   P("notify").append(heading(FA.setNotify));
   const notify = document.createElement("div");
@@ -358,6 +361,16 @@ export function initSettingsPage() {
   // The usage heartbeat (server.py heartbeat_loop, js/heartbeat.js).
   P("general").append(heading(FA.setPrivacy));
   P("general").append(field(FA.setPrivacyWhat, toggle("telemetry.heartbeat", FA.hbSwitch)));
+  P("general").append(field(FA.setBroadcast, toggle("privacy.broadcast", FA.broadcastSwitch),
+                            FA.setBroadcastHint));
+
+  // The app's own updates (js/update.js). The row hides itself where there is
+  // no updater: a dev run, a remote server.
+  P("general").append(heading(FA.setUpdate));
+  const update = document.createElement("div");
+  update.className = "set-switches";
+  update.append(toggle("update.check", FA.updateSwitch), updateRow());
+  P("general").append(field(FA.setUpdateWhat, update));
 
   P("access").append(heading(FA.setCats.access));
   P("access").append(

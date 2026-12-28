@@ -639,8 +639,8 @@ def checks(m: dict, fa_limits: tuple[str, ...]) -> list[tuple[str, bool, str]]:
     check("the model menu's effort track starts at the current level, posts a change, stays open",
           m.get("rangeStart") == "1/3" and m.get("effortPost") == "xhigh" and m.get("menuStays") is True,
           f"{m.get('rangeStart')} / {m.get('effortPost')} / open {m.get('menuStays')}")
-    check("«+» offers files, a project file and one servers row, each with an icon",
-          m.get("plusRows") == 3 and m.get("plusIcons") == 3 and m.get("serversHidden") is True,
+    check("«+» offers files, a project file, a goal and one servers row, each with an icon",
+          m.get("plusRows") == 4 and m.get("plusIcons") == 4 and m.get("serversHidden") is True,
           f"{m.get('plusRows')} rows / {m.get('plusIcons')} icons / folded {m.get('serversHidden')}")
     check("...the servers row opens this machine's MCP servers",
           m.get("servers") == "github,playwright", str(m.get("servers")))

@@ -3228,6 +3228,56 @@ with tempfile.TemporaryDirectory() as tmp:
           == [("text", False), ("text", True), ("image", True)])
     check("...no session, no outputs", server.written_files(root, None) == [])
 
+print("read_goal: the CLI's own record of /goal")
+with tempfile.TemporaryDirectory() as tmp:
+    log = Path(tmp) / "s.jsonl"
+
+    def _goal_line(**got):
+        return json.dumps({"type": "attachment", "attachment": {"type": "goal_status", **got}})
+
+    def _goal_of(*lines, **kw):
+        log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return server.read_goal(log, **kw)
+
+    _set = _goal_line(met=False, sentinel=True, condition="سبز شود")
+    _chk = _goal_line(met=False, condition="سبز شود", reason="دو تا مانده")
+    _pad = json.dumps({"type": "user", "message": {"content": "x" * 700_000}})
+    check("no goal is None", _goal_of(json.dumps({"type": "user"})) is None
+          and server.read_goal(Path(tmp) / "none.jsonl") is None)
+    check("a goal just set is active, unchecked", _goal_of(_set)
+          == {"condition": "سبز شود", "state": "active", "reason": "", "checks": 0})
+    check("checks are counted across read blocks, the newest reason kept",
+          _goal_of(_set, _chk, _pad, _chk) == {"condition": "سبز شود", "state": "active",
+                                               "reason": "دو تا مانده", "checks": 2})
+    check("reached", _goal_of(_set, _chk, _goal_line(met=True, condition="سبز شود", reason="ok",
+                                                     iterations=3))["state"] == "met")
+    check("cleared", _goal_of(_set, _goal_line(met=True, sentinel=True, condition="سبز شود"))["state"]
+          == "cleared")
+    check("a tool result that quotes the word is not a goal", _goal_of(json.dumps(
+        {"type": "user", "message": {"content": '{"goal_status": 1} "goal_status"'}})) is None)
+    check("the read is bounded", _goal_of(_set, _pad, limit=100_000) is None)
+
+if shutil.which("git"):
+    print("image_version: the before/after slider's two pictures")
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp) / "r"
+        (repo / "img").mkdir(parents=True)
+        old, new = b"\x89PNG\r\n\x1a\nold\r\n", b"\x89PNG\r\n\x1a\nnew"
+        (repo / "img" / "لوگو.png").write_bytes(old)
+        (repo / "secret.txt").write_text("a", encoding="utf-8")
+        _g = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "x"]):
+            subprocess.run([*_g, *args], cwd=repo, check=True, capture_output=True)
+        check("an unchanged picture is not served", server.image_version(repo, "img/لوگو.png", "before") is None)
+        (repo / "img" / "لوگو.png").write_bytes(new)
+        (repo / "secret.txt").write_text("b", encoding="utf-8")
+        check("before is the commit's, byte for byte",
+              server.image_version(repo, "img/لوگو.png", "before") == (old, "image/png"))
+        check("after is the disk's", server.image_version(repo, "img/لوگو.png", "after") == (new, "image/png"))
+        check("nothing but a listed picture is served",
+              server.image_version(repo, "secret.txt", "after") is None
+              and server.image_version(repo, "../r/img/لوگو.png", "after") is None)
+
 print(("FAIL — " + ", ".join(fails)) if fails else "PASS — all unit checks"
       + (f" ({len(skipped)} Windows-only skipped)" if skipped else ""))
 sys.exit(1 if fails else 0)

@@ -119,6 +119,23 @@ const result = (id, content, extra = {}) => window.renderEvent({ type: "user",
   out.rowOverflow = summary.scrollWidth - summary.clientWidth;
   out.resultInBody = !!card.querySelector(".card-body > .tool-output");
 
+  /* --- an open run of several steps: nothing drawn over the text --------- */
+  // The old icon-gutter rail outlived the icons and ran through «اجرا شد», and
+  // a long target broke that label onto two lines (2026-12-28).
+  tool("t1b", "Bash", { command: "x", description: "Correlate losses with bandwidth, check replies reaching the PC, read the updater log and list every connection. ".repeat(3) });
+  result("t1b", "one\ntwo");
+  tool("t1c", "Bash", { command: "y", description: "Measure delay" });
+  result("t1c", "one");
+  await sleep(60);
+  const steps = [...run.querySelectorAll(":scope > .card-body > details.card > summary")];
+  out.stepCount = steps.length;
+  out.stepLines = steps.flatMap((s) => ["::before", "::after"].map((p) => getComputedStyle(s, p).content))
+    .filter((c) => c !== "none" && c !== "normal").length;
+  out.verbLines = steps.map((s) => { const r = document.createRange();
+    r.selectNodeContents(s.querySelector(".tool-verb"));
+    return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; });
+  out.stepOverflow = Math.max(...steps.map((s) => s.scrollWidth - s.clientWidth));
+
   if (run) run.open = false;   // measured; ctrl+o below starts from shut
 
   /* --- ctrl+o, the TUI's transcript mode ---------------------------------- */
@@ -346,6 +363,13 @@ def checks(m: dict) -> list[tuple[str, bool, str]]:
     check("the row is still one line, branch included",
           m.get("rowHeight", 99) < 40 and m.get("rowOverflow", 99) <= 1,
           f"{m.get('rowHeight')}px, overflow {m.get('rowOverflow')}")
+
+    check("an open run draws no line through its steps' text",
+          m.get("stepCount") == 3 and m.get("stepLines") == 0,
+          f"{m.get('stepCount')} steps, {m.get('stepLines')} drawn")
+    check("and a long target never breaks a step's label onto two lines",
+          m.get("verbLines") == [1, 1, 1] and m.get("stepOverflow", 99) <= 1,
+          f"{m.get('verbLines')}, overflow {m.get('stepOverflow')}")
 
     check("the output itself is still a direct child of the card body",
           m.get("resultInBody") is True, str(m.get("resultInBody")))

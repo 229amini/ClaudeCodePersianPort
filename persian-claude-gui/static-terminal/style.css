@@ -2288,8 +2288,6 @@ details.card.run > .card-body > details.card > summary { padding: 4px 8px; min-h
 details.card.run > .card-body > details.card[open] { background: var(--app-list-hover-background); }
 details.card.run > .card-body .tool-icon:not(.glyph) { display: none; }
 details.card.run > .card-body > .msg.agent-note { padding: 8px 12px; }
-.log .run details.card > summary::before,
-.log .run details.card > summary::after { content: none; }
 
 /* A long message of yours: the message-marks block below. */
 
@@ -3130,36 +3128,17 @@ details.card[open] {
   background: var(--surface);
 }
 
-/* The rail. Consecutive steps sit flush and share one continuous line through
-   the icon gutter, which is what makes a run of them read as a sequence rather
-   than a pile. Two halves, because CSS can only draw within an element: the
-   lower half is `::before` on a row that HAS a next card, the upper half is
-   `::after` on a row that FOLLOWS one. They meet at the icon's centre.
-   Decoration only — the sequence is already conveyed by document order.
-   Descendant, not child, so the rail also runs down the cards nested inside a
-   collapsed tool group — that is the one place a run of steps is densest.
-
-   The rail could not actually be continuous before: `.log` is a flex column
-   with a `gap`, and a gap is not a margin — no `margin-block-start: 0` can
-   close it, so the line broke once per card. Cards cancel the gap instead.
-   Only the DIRECT children: inside a group's body there is no flex gap, and a
-   negative margin there would overlap the cards. Only when BOTH are shut, which
-   is the same condition the rail itself draws under — two OPEN cards are two
-   surfaces with their own borders and need the gap to stay two things. */
+/* Consecutive shut steps sit flush. `.log` is a flex column with a `gap`, and a
+   gap is not a margin, so the cards cancel it. Only the DIRECT children: inside
+   a group's body there is no flex gap, and a negative margin there would
+   overlap the cards. Only when BOTH are shut: two OPEN cards are two surfaces
+   with their own borders and need the gap to stay two things.
+   The line that used to join them through the icon gutter is gone: the
+   timeline (`.log > ...::after`) draws the one rail, and with no icons in an
+   open run this one ran through the text (2026-12-28). */
 .log > details.card:not([open]) + details.card:not([open]) {
   margin-block-start: calc(-1 * var(--log-gap));
 }
-
-.log details.card:has(+ details.card):not([open]) > summary::before,
-.log details.card + details.card:not([open]) > summary::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: 19px;
-  border-inline-start: 1px solid var(--border);
-  pointer-events: none;
-}
-.log details.card:has(+ details.card):not([open]) > summary::before { inset-block: 50% 0; }
-.log details.card + details.card:not([open]) > summary::after { inset-block: 0 50%; }
 
 /* A run of consecutive tool calls, folded into one row. The summary is the
    only part that is chrome; everything inside is the ordinary cards, so the
@@ -3172,6 +3151,7 @@ details.card.group > .card-body { padding: 4px 0 4px 8px; }
    flex item's default min-width is `auto`, which refuses to shrink below its
    own content size. */
 details.card.group > summary .tool-verb {
+  flex: 0 1 auto;
   color: var(--fg-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3237,8 +3217,9 @@ html[data-mirror-glyphs="on"] .glyph.mirror {
 }
 
 /* A tool row is where the work happened, not what it said: muted, as
-   claude.ai draws «Ran 3 commands». The answer is the bright text. */
-.tool-verb { color: var(--fg-muted); }
+   claude.ai draws «Ran 3 commands». The answer is the bright text.
+   flex: none: a long target beside it broke «اجرا شد» onto two lines. */
+.tool-verb { color: var(--fg-muted); flex: none; white-space: nowrap; }
 
 /* The `⎿` branch: how much output the row has, before you open it (render.js
    markResult). Same end of the row as the elapsed counter and the same
@@ -5348,7 +5329,7 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
   .composer { padding-inline: 12px; }
   .topbar { padding-inline: 12px; }
   .context-notice { margin-inline: 12px; }
-  .queue-strip { margin-inline: 12px; }
+  .queue-strip, .goal-strip { margin-inline: 12px; }
   .replay-banner { width: calc(100% - 24px); }
   /* The greeting has no width of its own since TP1 unboxed it; what gives way
      is the gutter it shares with the prompt. */
@@ -5927,7 +5908,7 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
    the prompt and what sits over it move into the same half. */
 .diff-open > .composer { margin-inline-end: 50%; padding-inline: var(--gut-half); }
 .diff-open > .statusline { margin-inline-end: 50%; }
-.diff-open > :is(.context-notice, .perm, .picker, .agents-strip, .queue-strip) {
+.diff-open > :is(.context-notice, .goal-strip, .perm, .picker, .agents-strip, .queue-strip) {
   margin-inline: var(--gut-half) calc(50% + var(--gut-half));
 }
 .diff-open > .replay-banner {
@@ -6009,7 +5990,7 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
   .diff-open > .log { margin-inline-end: 0; padding-inline: 20px; }
   .diff-open > .composer { margin-inline-end: 0; padding-inline: 20px; }
   .diff-open > .statusline { margin-inline-end: 0; }
-  .diff-open > :is(.context-notice, .perm, .picker, .agents-strip, .queue-strip) { margin-inline: 20px; }
+  .diff-open > :is(.context-notice, .goal-strip, .perm, .picker, .agents-strip, .queue-strip) { margin-inline: 20px; }
   .diff-open > .replay-banner { inline-size: calc(100% - 32px); margin-inline: auto; }
   .diff-side { inline-size: 100%; border-inline-start: 0; bottom: auto; height: var(--log-h, auto); }
 }
@@ -6517,4 +6498,94 @@ body.pcg-locked > :not(#hosts):not(#host-frames):not(#lock-screen):not(#lock-cur
   box-shadow: 0 8px 24px rgb(0 0 0 / .35);
 }
 .hb-notice p { margin: 0 0 12px; }
-.hb-actions { display: flex; gap: 8px; }
+.hb-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* The app's own update (js/update.js), in the same corner card. */
+.up-notice .up-title { font-weight: 500; margin-block-end: 8px; }
+.up-notice .up-hint { color: var(--fg-muted); font-size: 12px; line-height: 1.6; }
+.up-notes { margin: 0 0 12px; padding: 0 16px 0 0; }
+.up-bar { display: block; inline-size: 100%; block-size: 4px; accent-color: var(--accent); }
+.up-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.up-row[hidden] { display: none; }
+
+/* --- the goal card (js/goal.js) ---------------------------------------------- */
+.goal-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  margin: 0 max(20px, calc((100% - var(--app-column-max)) / 2)) 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--app-input-border);
+  border-radius: var(--corner-radius-large);
+  background: var(--app-secondary-background);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.goal-strip[hidden] { display: none; }
+.goal-main { flex: 1 1 0%; min-inline-size: 0; }
+.goal-head { display: flex; align-items: baseline; gap: 8px; margin: 0; }
+.goal-tag { flex: none; font-weight: 500; color: var(--accent); }
+.goal-strip.is-met .goal-tag { color: var(--ok); }
+.goal-what { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-note { margin: 4px 0 0; color: var(--fg-muted); font-size: 12px;
+             display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.goal-strip .ctx-btn { flex: none; }
+
+/* --- the guess at the next message (js/composer.js paintPrompt) --------------- */
+.comp-box .input.is-ltr:placeholder-shown { direction: ltr; }
+.sug-take {
+  flex: none;
+  block-size: 24px; min-height: 24px; line-height: 1.4;
+  margin-block-start: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+.sug-take kbd { font: inherit; }
+.sug-take:hover, .sug-take:focus-visible { background: var(--surface-2); color: var(--fg); }
+.sug-take[hidden] { display: none; }
+
+/* --- a turn's edits one at a time (js/marks.js openReview) --------------------- */
+.change-review {
+  flex: none;
+  block-size: 24px; min-height: 24px; line-height: 1.4;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.change-review:hover, .change-review:focus-visible { background: var(--surface-2); }
+.review-nav { display: flex; align-items: center; gap: 8px; flex: none; margin-inline-start: auto; }
+.review-nav .change-undo-btn { min-height: 28px; font-size: 12px; }
+.review-nav + .diff-side-close { margin-inline-start: 0; }
+.review-count { min-inline-size: 56px; text-align: center; color: var(--fg-muted);
+                font-variant-numeric: tabular-nums; }
+
+/* --- a picture before and after (js/changes.js imageCompare) -------------------- */
+.cmp { margin: 4px 0 8px; }
+.cmp-frame { position: relative; overflow: hidden; border-radius: 8px; cursor: ew-resize;
+             touch-action: none; user-select: none; background: var(--surface-2); }
+.cmp-img { display: block; max-inline-size: 100%; max-block-size: 60vh; margin-inline: auto; }
+.cmp-frame .cmp-img { inline-size: 100%; block-size: auto; object-fit: contain; pointer-events: none; }
+/* Physical on purpose: --at is counted from the right edge, where «قبل» is. */
+.cmp-frame .is-before { position: absolute; inset: 0; block-size: 100%; background: var(--bg);
+                        clip-path: inset(0 0 0 calc(100% - var(--at))); }
+.cmp-line { position: absolute; inset-block: 0; right: var(--at); inline-size: 2px;
+            background: var(--accent); pointer-events: none; }
+.cmp-row { display: flex; align-items: center; gap: 12px; padding: 8px 4px 0; }
+.cmp-range { flex: 1 1 0%; block-size: 24px; min-inline-size: 0; accent-color: var(--accent); }
+.cmp-name, .cmp-alone { color: var(--fg-muted); font-size: 12px; }
+.cmp-alone { display: block; padding-block-start: 4px; }
+
+/* --- recording mode (js/broadcast.js) --------------------------------------------- */
+::highlight(private) { color: transparent; background-color: #6b6b6b; text-decoration: none; }
+.is-private:not(:placeholder-shown) { filter: blur(6px); }

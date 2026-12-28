@@ -306,7 +306,7 @@ Step "کپی برنامه"
 New-Item -ItemType Directory -Force -Path $DeployRoot | Out-Null
 # servers.py + install-linux.sh: «سرورها» installs the app on a Linux server
 # from THIS copy; connect.bat/.ps1 do the same from a command line.
-foreach ($item in @('server.py', 'servers.py', 'smoke_test.py', 'test_no_console.py',
+foreach ($item in @('server.py', 'servers.py', 'updater.py', 'smoke_test.py', 'test_no_console.py',
                     'static-terminal', 'assets', 'install-linux.sh', 'connect.bat', 'connect.ps1')) {
     $src = Join-Path $Here $item
     if (-not (Test-Path $src)) { Die "فایل $item پیدا نشد — بسته نصب ناقص است" }

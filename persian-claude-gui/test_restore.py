@@ -249,9 +249,9 @@ def main() -> int:
         p3, base3, token3 = boot(project, state)
         procs.append(p3)
         threading.Thread(target=hold_sse, args=(base3, token3, halt), daemon=True).start()
-        # It first waits out heartbeat + idle + 5 s for the owner to exit, as
+        # It first waits out two heartbeats + idle + 5 s for the owner to exit, as
         # it would for a window closed a moment ago (restore_tabs).
-        time.sleep(32)
+        time.sleep(47)
         third = get(base3, token3, "/api/tabs")
         check(third.get("restore") is False and not third.get("tabs"),
               f"run 3: a second window took the list: {third}")
@@ -297,7 +297,7 @@ def main() -> int:
             p5.wait(timeout=60)
         except subprocess.TimeoutExpired:
             check(False, "run 5: still running 60 s after its window went")
-        deadline = time.time() + 45
+        deadline = time.time() + 60
         sixth: dict = {}
         while time.time() < deadline:
             sixth = {t["tab"]: t["session_id"] for t in get(base6, token6, "/api/tabs")["tabs"]}
