@@ -487,7 +487,7 @@ function meterRow(title, pct, reset) {
   const name = el("span", "bar-limit-name", title);
   name.dir = "auto";
   top.append(name, el("span", "bar-limit-reset", reset),
-             el("span", "bar-limit-pct", typeof pct === "number" ? faNum(pct) + "٪" : "—"));
+             el("span", "bar-limit-pct", typeof pct === "number" ? faNum(pct) + "٪" : "-"));
   const bar = el("div", "bar-meter");
   const fill = el("span", "bar-meter-fill");
   fill.style.inlineSize = Math.max(0, Math.min(100, pct ?? 0)) + "%";

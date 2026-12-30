@@ -378,7 +378,8 @@ pre, code, .path, .diff, .tool-output, .mono {
    the snippet's text (2026-10-25). */
 .proj-sessions li:has(> .sess-snippet) { flex-wrap: wrap; }
 .sess-snippet {
-  flex: 1 0 100%;
+  /* less its own margins: 100% ran the text to the sidebar's edge */
+  flex: 1 0 calc(100% - 24px);
   min-width: 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -2579,6 +2580,8 @@ details.card.run > .card-body > .msg.agent-note { padding: 8px 12px; }
   font: inherit;
   cursor: pointer;
 }
+/* Inside: the scrolling strip cut an outer ring down to a bracket. */
+.sp-tab:focus-visible { outline: 1px solid var(--app-focus-border); outline-offset: -1px; }
 .sp-tab:hover { background: var(--app-list-hover-background); color: var(--fg); }
 .sp-tab[aria-selected="true"] {
   background: var(--app-list-active-background);
@@ -3876,7 +3879,7 @@ button.round {
 .comp-box.bash .input::placeholder { color: var(--bash); }
 /* A narrow pane wrapped the placeholder to a second line and cut it there
    (codex-blend phase 5): one line, ending in … when the pane is too narrow. */
-.comp-box .input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.comp-box .input::placeholder { color: var(--app-input-placeholder-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* An EMPTY box has no text for dir="auto" to measure, so Chromium lays it out
    LTR - and the placeholder, Persian with a key name in it («… Shift+Space»),
    drew its words in the wrong order at the wrong edge. While the placeholder
@@ -5002,7 +5005,8 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
 .perm .opts:focus-visible { outline: none; }
 .perm-tool .perm-path { font-family: "Cascadia Code", "Consolas", ui-monospace, monospace; }
 .perm-tool .perm-desc {
-  margin-inline-start: 8px;
+  /* physical: the path is its own LTR box, and its inline start is the far side */
+  margin-right: 8px;
   color: var(--fg-muted);
   font-weight: var(--wt-body);
   font-size: 12px;
@@ -5100,7 +5104,7 @@ button.ag-close:hover { background: var(--surface-2); color: var(--fg); }
   transition: transform var(--dur) var(--ease);
 }
 .perm-more[aria-expanded="true"]::after { transform: rotate(-90deg); }
-.perm-more:hover, .perm-note:hover { color: var(--fg); }
+.perm-more:hover, .perm-note:hover { background: none; color: var(--fg); text-decoration: underline; }
 .perm-more:focus-visible,
 .perm-note:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .perm-note[hidden] { display: none; }
@@ -6536,18 +6540,17 @@ body.pcg-locked > :not(#hosts):not(#host-frames):not(#lock-screen):not(#lock-cur
 .sug-take {
   flex: none;
   block-size: 24px; min-height: 24px; line-height: 1.4;
-  margin-block-start: 4px;
   padding: 0 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--app-button-border);
   border-radius: 6px;
-  background: none;
-  color: var(--fg-muted);
+  background: var(--app-button-secondary-background);
+  color: var(--fg);
   font: inherit;
   font-size: var(--fs-meta);
   cursor: pointer;
 }
 .sug-take kbd { font: inherit; }
-.sug-take:hover, .sug-take:focus-visible { background: var(--surface-2); color: var(--fg); }
+.sug-take:hover, .sug-take:focus-visible { background: var(--app-button-secondary-hover-background); }
 .sug-take[hidden] { display: none; }
 
 /* --- a turn's edits one at a time (js/marks.js openReview) --------------------- */
@@ -6555,15 +6558,15 @@ body.pcg-locked > :not(#hosts):not(#host-frames):not(#lock-screen):not(#lock-cur
   flex: none;
   block-size: 24px; min-height: 24px; line-height: 1.4;
   padding: 0 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--app-button-border);
   border-radius: 6px;
-  background: none;
+  background: var(--app-button-secondary-background);
   color: var(--fg);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
-.change-review:hover, .change-review:focus-visible { background: var(--surface-2); }
+.change-review:hover, .change-review:focus-visible { background: var(--app-button-secondary-hover-background); }
 .review-nav { display: flex; align-items: center; gap: 8px; flex: none; margin-inline-start: auto; }
 .review-nav .change-undo-btn { min-height: 28px; font-size: 12px; }
 .review-nav + .diff-side-close { margin-inline-start: 0; }

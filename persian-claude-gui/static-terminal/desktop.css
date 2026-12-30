@@ -23,15 +23,26 @@
   --app-primary-background: #1f1f1f;
   --app-secondary-background: #1f1f1f;
   --app-input-background: #303030;
-  --app-input-border: #303030;
+  /* A line, a meter's track and a secondary button's edge must show on the
+     #303030 menu as well as on the #1f1f1f ground. Desktop's own #303030 was
+     the menu's colour: tracks, rules and buttons vanished (user, 2026-12-30). */
+  --app-input-border: #555555;
+  --app-menu-border: #555555;
   --app-menu-background: #303030;
-  --app-primary-border-color: #303030;
-  --app-list-hover-background: #2d2d2d;  /* #2a2a2a was for the #191919 ground */
+  --app-primary-border-color: #383838;
+  /* A lift, not a colour: one opaque grey cannot be lighter than all of the
+     sidebar, the ground and the menus (#2d2d2d was DARKER than a menu). */
+  --app-list-hover-background: rgb(255 255 255 / .1);
+  --app-button-secondary-background: rgb(255 255 255 / .06);
+  --app-button-secondary-hover-background: rgb(255 255 255 / .14);
+  --app-button-border: rgb(255 255 255 / .2);
   --app-list-active-background: #404040;
   --app-list-active-foreground: #f2f2f2;
   --app-primary-foreground: #f0f0f0;
-  --app-secondary-foreground: #9c9c9c;
-  --fg-faint: #999999;
+  --app-secondary-foreground: #b0b0b0;
+  --fg-faint: #a6a6a6;
+  --app-input-placeholder-foreground: #a6a6a6;
+  --app-diff-deletion-foreground: #ff8f87;  /* #ff7b72 was 4.1:1 on an open file row */
   --d-side: #181818;
   --d-add: #32d74b;
   /* Type: the classic 14 prose / 13 chrome, not Desktop's 16 / 14 - it read
@@ -104,8 +115,8 @@
   --app-input-background: #313131;
   --app-input-border: #454545;
   --app-menu-background: #1f1f1f;
-  --app-primary-border-color: #2b2b2b;
-  --app-list-hover-background: #2a2d2e;
+  --app-primary-border-color: #383838;
+  --app-list-hover-background: rgb(255 255 255 / .1);
   --app-body-font-size: 14px;
   --app-font-size: 13px;
   --fg: var(--app-primary-foreground);
@@ -136,7 +147,7 @@
   min-block-size: 56px;
   padding: 8px 12px;
   background: var(--app-input-background);
-  border: 1px solid transparent;
+  border: 1px solid #454545;
   border-radius: 16px;
 }
 /* The posture still shows on the box when it is risky - Desktop's own mode
@@ -361,6 +372,7 @@
   min-block-size: 56px;
   padding: 12px;
   background: var(--app-input-background);
+  border: 1px solid #454545;
   border-radius: 16px;
 }
 :root[data-look="desktop"] .d-home-chin { display: flex; align-items: center; gap: 8px; padding: 8px 4px 0; }
@@ -408,4 +420,38 @@
 :root[data-look="desktop"] #grid:not([data-split="1"]) .composer { padding-block-end: 4px; }
 :root[data-look="desktop"] #grid:not([data-split="1"]) .comp-line > .bar-plus-btn,
 :root[data-look="desktop"] #grid:not([data-split="1"]) .comp-act { inline-size: 28px; block-size: 28px; }
+}
+
+@layer desktop {
+/* --- what can be clicked looks it, at rest (user, 2026-12-30) ---------------
+   Bare text that only answered the pointer read as a label. A control has a
+   fill or an edge before the hover; the hover only strengthens it. */
+:root[data-look="desktop"] .comp-row .bar-chip:not(.bar-cache, .bar-ring),
+:root[data-look="desktop"] .d-home-chin .bar-chip { background: var(--app-button-secondary-background); }
+:root[data-look="desktop"] .comp-row .bar-chip:not(.bar-cache):is(:hover, [aria-expanded="true"]),
+:root[data-look="desktop"] .d-home-chin .bar-chip:hover { background: var(--app-button-secondary-hover-background); }
+:root[data-look="desktop"] :is(.bar-btn:not(.is-primary), .change-undo-btn) {
+  border-color: var(--app-button-border);
+  background: var(--app-button-secondary-background);
+  color: var(--app-primary-foreground);
+}
+:root[data-look="desktop"] :is(.bar-btn:not(.is-primary), .change-undo-btn):is(:hover, :focus-visible) {
+  background: var(--app-button-secondary-hover-background);
+}
+/* --shadow-float already draws the menu's edge; a second line read as a frame. */
+:root[data-look="desktop"] .bar-pop { border-color: transparent; }
+:root[data-look="desktop"] :is(input, textarea)::placeholder { color: var(--app-input-placeholder-foreground); }
+/* Menu rows: the icon, the tick and the «‹» are part of the control, so they
+   take the row's colour; only the note under the name is quiet. */
+:root[data-look="desktop"] :is(.bar-row-icon, .bar-row-check:not(.is-digit), .bar-row-chevron, .bar-detail > summary) { color: var(--app-primary-foreground); }
+/* The quiet text of a lit row: #b0b0b0 on the lift is under 4.5:1. */
+:root[data-look="desktop"] .bar-row:is(:hover, :focus-visible, [aria-selected="true"]) :is(.bar-row-note, .bar-row-digit, .bar-row-value) { color: #cccccc; }
+/* A fixed row still explains itself: the global .45 made its note unreadable. */
+:root[data-look="desktop"] .bar-row:disabled { opacity: .8; }
+:root[data-look="desktop"] .bar-tick { background: var(--app-secondary-foreground); }
+:root[data-look="desktop"] .bar-ring-track { stroke: var(--app-input-border); }
+:root[data-look="desktop"] .bar-ring-fill { stroke: var(--app-primary-foreground); }
+:root[data-look="desktop"] .bar-ring[data-level="warn"] .bar-ring-fill { stroke: var(--warn); }
+:root[data-look="desktop"] .bar-ring[data-level="high"] .bar-ring-fill { stroke: var(--accent); }
+:root[data-look="desktop"] .kebab-menu hr { border-color: var(--app-input-border); }
 }

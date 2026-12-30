@@ -255,7 +255,7 @@ function turn(tab, n) {
   say(tab, [{type: "tool_use", id: "e" + tab + n, name: "Edit", input: {
     file_path: "D:\\projects\\ClaudeCodePersianPort\\static-terminal\\strings.fa.js",
     old_string: '  hintZwnj: "نیم‌فاصله: Shift+Space",\n  hintKeys: "کلیدها: ?",',
-    new_string: '  phIdle: "پیام خود را بنویسید — نیم‌فاصله: Shift+Space",'}}]);
+    new_string: '  phIdle: "پیام خود را بنویسید (نیم‌فاصله: Shift+Space)",'}}]);
   toolResult(tab, "e" + tab + n, "The file has been updated.");
   say(tab, [{type: "tool_use", id: "w" + tab + n, name: "Write", input: {
     file_path: "D:\\projects\\ClaudeCodePersianPort\\wiki\\grid.md",
@@ -581,8 +581,8 @@ async function run() {
       const body = file
         ? {state: "ok", path: file, diff: "--- a/x\n+++ b/x\n@@ -12,3 +12,4 @@\n" +
            "   phBusy: \"در حال کار\",\n-  hintZwnj: \"نیم‌فاصله: Shift+Space\",\n" +
-           "+  phIdle: \"پیام خود را بنویسید — نیم‌فاصله: Shift+Space\",\n" +
-           "+  sendFailedRestored: \"ارسال نشد — متن به جعبهٔ پیام برگشت\",\n" +
+           "+  phIdle: \"پیام خود را بنویسید (نیم‌فاصله: Shift+Space)\",\n" +
+           "+  sendFailedRestored: \"ارسال نشد؛ متن به جعبهٔ پیام برگشت\",\n" +
            "   sendFailed: \"ارسال ناموفق بود\",\n"}
         : {state: "ok", root: "D:/projects/ClaudeCodePersianPort", files: [
             {path: "static-terminal/strings.fa.js", status: "M", add: 2, del: 1},

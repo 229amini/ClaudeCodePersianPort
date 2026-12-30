@@ -576,11 +576,11 @@ window.FA = {
 
   disconnected: "اتصال قطع شد",
   sendFailed: "ارسال ناموفق بود",
-  sendFailedRestored: "ارسال نشد — متن به جعبهٔ پیام برگشت",
+  sendFailedRestored: "ارسال نشد؛ متن به جعبهٔ پیام برگشت",
   // A1: this sentence is the whole refusal. Every reason the file could be
   // turned down — too big, not text, unreadable — is one silent null on the
   // CLI's side, so the rule itself has to be in the message.
-  pasteFailed: "این فایل ضمیمه نشد — حجمش باید تا ۵ مگابایت باشد",
+  pasteFailed: "این فایل ضمیمه نشد؛ حجمش باید تا ۵ مگابایت باشد",
   moreActions: "کارهای بیشتر",
   copyCode: "کپی کد",
   copied: "کپی شد",
@@ -603,7 +603,7 @@ window.FA = {
   searchProjects: "پروژه‌ها",
   searchInText: "در متن گفتگوها",
   confirmDelete: "مطمئنید؟",
-  replaying: "نمایش تاریخچه — برای ادامه دکمه «ادامه» را بزنید",
+  replaying: "نمایش تاریخچه؛ برای ادامه دکمه «ادامه» را بزنید",
   resumed: "گفتگو از سر گرفته شد",
 
   newChat: "گفتگوی جدید",
@@ -655,8 +655,8 @@ window.FA = {
   composerBlank: "برای شروع، گفتگویی باز کنید",
   // The prompt's placeholder by state: the only key
   // hint left under the prompt is the one a Persian writer needs every line.
-  phIdle: "پیام خود را بنویسید — نیم‌فاصله: Shift+Space",
-  phBusy: "در حال کار — Esc برای توقف",
+  phIdle: "پیام خود را بنویسید (نیم‌فاصله: Shift+Space)",
+  phBusy: "در حال کار (Esc برای توقف)",
   /* The button at the end of the box, after claude.ai/code's
      «Send» / «Queue for later»: mid-turn a message either goes now, into the
      running turn, or waits here until that turn is over. */
@@ -801,11 +801,11 @@ window.FA = {
   askMulti: "می‌توانید چند مورد را انتخاب کنید",
   askAnswered: "پاسخ داده شد",
   askSkipped: "بدون پاسخ رد شد",
-  askNoAnswer: "—",
+  askNoAnswer: "-",
   questionsRow: "پرسش‌ها",
   markFork: "گفتگوی تازه از اینجا",
   markForkBefore: "گفتگوی تازه از پیش از این پیام، با همین متن در جای نوشتن",
-  forkDone: "گفتگوی تازه از همان نقطه — گفتگوی قبلی دست نخورده ماند",
+  forkDone: "گفتگوی تازه از همان نقطه؛ گفتگوی قبلی دست نخورده ماند",
   forkFailed: "ساختن گفتگوی تازه از اینجا نشد",
   // /rewind (commands.js, chrome.js rewindTo).
   rewindTitle: "برگشتن به پیش از کدام پیام؟",
@@ -1027,7 +1027,7 @@ window.FA = {
   ctxClearNote: "از نو شروع می‌شود",
   ctxDismiss: "بعداً",
   idleTitle: "مدتی از این گفتگو گذشته",
-  idleBody: "اگر سراغ کار تازه‌ای می‌روید، گفتگوی تازه شروع کنید — پاسخ‌ها سریع‌تر و دقیق‌تر می‌مانند.",
+  idleBody: "اگر سراغ کار تازه‌ای می‌روید، گفتگوی تازه شروع کنید؛ پاسخ‌ها سریع‌تر و دقیق‌تر می‌مانند.",
 
   slModel: "مدل",
   slFolder: "پوشه",
@@ -1042,7 +1042,7 @@ window.FA = {
      threshold is the binary's own default (0.95); gated in test_tui_vocab.py
      so a change upstream shows up as a failure rather than as a window that
      warns at the wrong moment. */
-  slQuotaWarn: "نزدیک سقف ۵‌ساعته — کلاد کار را جمع می‌کند",
+  slQuotaWarn: "نزدیک سقف ۵‌ساعته؛ کلاد کار را جمع می‌کند",
   slEffort: "تفکر",
   slStyle: "لحن",
 
@@ -1122,7 +1122,7 @@ window.FA = {
      strings as the web edition's window bar, deliberately: it is the same
      control saying the same thing about the same window. */
   // The grid that fits N.
-  dividerLabel: "جداکنندهٔ قاب‌ها — بکشید، یا با پیکان جابه‌جا کنید؛ دوبار کلیک: هم‌اندازه",
+  dividerLabel: "جداکنندهٔ قاب‌ها: بکشید، یا با پیکان جابه‌جا کنید؛ دوبار کلیک: هم‌اندازه",
   paneEqualize: "هم‌اندازه کردن قاب‌ها",
   openInNewPane: "باز کردن کنار این گفتگو",
   noRoomForPane: "کنار هم حداکثر چهار گفتگو جا می‌شود (یا پنجره کوچک است)؛ گفتگو در همین قاب باز شد و قبلی در فهرست است.",
@@ -1172,7 +1172,7 @@ window.FA = {
   /* The notification centre: what happened in a
      conversation you were not looking at. */
   bellTitle: "اعلان‌ها",
-  bellUnread: "اعلان‌ها — {n} خوانده‌نشده",
+  bellUnread: "اعلان‌ها: {n} خوانده‌نشده",
   /* A pane title's menu (chrome.js titleMenuItems): its tooltip, and the one
      line it shows before the conversation has a session to rename or pin. */
   titleMenu: "گزینه‌های این گفتگو",
@@ -1209,7 +1209,7 @@ window.FA = {
   cmdSplitDone: "چیدمان به {n} قاب تغییر کرد",
   /* ۴ is NOT four columns — it is a 2×2 grid, and the notice used to say
      «۴ ستون» over a layout with two of them (MA3-T4 defect 4). */
-  cellBadgeTitle: "ستون {n} — با Alt+{n} به اینجا بیایید",
+  cellBadgeTitle: "ستون {n}: با Alt+{n} به اینجا بیایید",
 
   /* `/help` (V2-PLAN §3.3 «the TUI's help text, translated», §8.11A). The
      terminal's own help screen is a page ABOUT a terminal program — how to
@@ -1233,13 +1233,13 @@ window.FA = {
     "add-dir": "اجازهٔ کار با پوشه‌ای دیگر در همین گفتگو",
     rewind: "برگشتن همین گفتگو به پیش از یکی از پیام‌هایتان؛ فایل‌ها برنمی‌گردند",
     branch: "باز کردن شاخه‌ای تازه از همین گفتگو، بدون دست زدن به اصلش",
-    btw: "پرسش کوتاه بیرون از رشتهٔ گفتگو — به اندازهٔ یک نوبت هزینه دارد",
+    btw: "پرسش کوتاه بیرون از رشتهٔ گفتگو؛ به اندازهٔ یک نوبت هزینه دارد",
     config: "باز کردن فایل تنظیم‌ها",
     hooks: "همان فایل تنظیم‌ها؛ قلاب‌ها آنجا نوشته می‌شوند",
     keybindings: "باز کردن فایل کلیدها",
-    memory: "باز کردن فایل حافظه — شخصی یا این پروژه",
+    memory: "باز کردن فایل حافظه (شخصی یا این پروژه)",
     tasks: "نشان دادن کارهای پس‌زمینه",
-    focus: "فقط پیام‌ها و پاسخ‌ها؛ مراحل کار هر نوبت پشت یک سطر — Ctrl+Alt+F",
+    focus: "فقط پیام‌ها و پاسخ‌ها؛ مراحل کار هر نوبت پشت یک سطر (Ctrl+Alt+F)",
     split: "چند گفتگو کنار هم: ۱ تا ۴",
     login: "ورود به حساب Claude یا دیدن حساب فعلی",
     logout: "خروج از حساب Claude",
@@ -1364,7 +1364,7 @@ window.FA = {
   barAutoCount: "{n} کار بی‌پرسش انجام شد",
   barEffort: "تلاش",
   barUsage: "زمینه و مصرف",
-  barUsageTitle: "زمینه و مصرف — {n}٪ از پنجرهٔ زمینه پر است",
+  barUsageTitle: "زمینه و مصرف: {n}٪ از پنجرهٔ زمینه پر است",
   barContext: "پنجرهٔ زمینه",
   barBaseline: "هنوز پیامی فرستاده نشده. این عدد پایهٔ هر گفتگوی تازه است (دستورها، ابزارها و حافظه) و چیزی از سهمیه مصرف نشده.",
   barOf: "{used} از {max}",

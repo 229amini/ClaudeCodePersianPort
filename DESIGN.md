@@ -248,6 +248,10 @@ chip) and dots. Borders are 1px.
 ## Components
 
 ### Buttons
+**The Looks-Clickable Rule (2026-12-30).** A control shows a fill or an edge at rest; hover only
+strengthens it. No track, rule or edge may share the colour of the surface under it, and hover is a
+white lift, so it is lighter on every surface (`wiki/desktop-look.md`).
+
 Quiet, rectangular, and sized from three heights.
 - **Shape:** 4px corners.
 - **Heights:** 24px for an inline chip or a small text button in a row; 28px for working controls
